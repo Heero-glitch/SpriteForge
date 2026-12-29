@@ -372,6 +372,7 @@ def animation(browser):
     a.btn('Quadro 2').click()
     a.btn('Onion skin').click()
     def screen_pixel(x, y):
+        page.locator('.toast').wait_for(state='detached')
         page.wait_for_timeout(120)
         sx, sy = a.xy(x, y)
         im = Image.open(io.BytesIO(page.screenshot())).convert('RGB')
@@ -471,9 +472,116 @@ def migration(browser):
     ctx.close()
 
 
+def directions(browser):
+    ctx = browser.new_context(viewport={'width': 360, 'height': 740}, has_touch=True, is_mobile=True, accept_downloads=True)
+    page = ctx.new_page(); watch(page)
+    page.goto(URL); page.locator('.canvas-wrap canvas').wait_for(); a = App(page)
+    RED, BLUE, NONE = (255, 0, 0, 255), (0, 0, 255, 255), (0, 0, 0, 0)
+    px = lambda x, y: a.image().getpixel((x, y))
+    d = lambda name: a.btn(f'Direção {name}')
+    S, N, L, O = 'Sul (frente)', 'Norte (costas)', 'Leste (direita)', 'Oeste (esquerda)'
+    quadro = lambda: page.get_by_label('Quadro atual').inner_text()
+    dialog = page.get_by_role('dialog')
+
+    a.color('#FF0000'); page.touchscreen.tap(*a.xy(5, 5))
+    a.panel('Animação')
+    check('começa na direção Sul', d(S).get_attribute('aria-pressed') == 'true')
+    d(L).click()
+    check('direção nova começa vazia', a.count() == 0 and quadro() == '1/1', quadro())
+    a.panel('Animação'); a.color('#0000FF'); page.touchscreen.tap(*a.xy(2, 10)); a.panel('Animação')
+    a.btn('Duplicar quadro').click()
+    d(S).click(); check('Sul mantém o próprio desenho', px(5, 5) == RED and a.count() == 1 and quadro() == '1/1')
+    d(L).click(); check('Leste mantém os próprios quadros', px(2, 10) == BLUE and quadro() == '1/2', quadro())
+
+    d(O).click()
+    a.btn('Organizar animações').click()
+    check('Oeste sugere copiar Leste espelhado', dialog.get_by_label('Copiar de').input_value() == 'L' and dialog.get_by_label('Espelhar na horizontal').is_checked())
+    dialog.get_by_role('button', name='Copiar quadros').click()
+    check('cópia espelhada', px(45, 10) == BLUE and px(2, 10) == NONE and quadro() == '1/2', quadro())
+    a.btn('Desfazer').click(); check('desfazer a cópia', a.count() == 0 and quadro() == '1/1')
+    a.btn('Refazer').click(); check('refazer a cópia', px(45, 10) == BLUE)
+
+    a.btn('Organizar animações').click()
+    dialog.get_by_role('button', name='Nova animação').click()
+    name = dialog.get_by_label('Nome da animação 2'); name.fill('andar'); name.press('Enter')
+    check('renomear animação', page.get_by_label('Nome da animação 2').input_value() == 'andar')
+    dialog.get_by_role('button', name='Fechar', exact=True).click()
+    select = page.get_by_label('Animação', exact=True).first
+    select = page.locator('select[aria-label="Animação"]')
+    check('nova animação fica selecionada e vazia', select.input_value() == '1' and a.count() == 0)
+    page.get_by_label('Quadros por segundo').select_option('12')
+    select.select_option('0')
+    check('FPS é por animação', page.get_by_label('Quadros por segundo').input_value() == '8')
+    select.select_option('1')
+    check('FPS da segunda animação', page.get_by_label('Quadros por segundo').input_value() == '12')
+    select.select_option('0')
+
+    with page.expect_download() as dl:
+        a.btn('Importar ou exportar').click()
+        dialog.get_by_role('button', name='Imagem composta').click()
+    fname = dl.value.suggested_filename
+    check('nome do PNG indica animação e direção', 'Anima' in fname and '_O' in fname, fname)
+
+    # Prévia simultânea
+    d(S).click()
+    a.btn('Ver 4 direções').click()
+    tiles = dialog.locator('.previews button')
+    check('prévia mostra as quatro direções', tiles.count() == 4)
+    seen = [set() for _ in range(4)]
+    for _ in range(12):
+        page.wait_for_timeout(60)
+        for i in range(4): seen[i].add(tiles.nth(i).get_attribute('data-frame'))
+    check('direções animam ao mesmo tempo', seen == [{'0'}, {'0'}, {'0', '1'}, {'0', '1'}], seen)
+    alpha = lambda i: tiles.nth(i).locator('canvas').evaluate(
+        "c => c.getContext('2d').getImageData(0,0,c.width,c.height).data.filter((v,i)=>i%4==3&&v).length")
+    check('prévia desenha S, L e O e deixa N vazia', [alpha(i) for i in range(4)] == [0, 1, 1, 1], [alpha(i) for i in range(4)])
+    page.screenshot(path=f'{SHOTS}/previa.png')
+    dialog.get_by_role('button', name='Editar Leste (direita)').click()
+    check('tocar na prévia abre a direção', d(L).get_attribute('aria-pressed') == 'true' and dialog.count() == 0)
+
+    a.saved(); page.reload(); page.locator('.canvas-wrap canvas').wait_for(); a.panel('Animação')
+    check('recupera animação, direção e desenho', d(L).get_attribute('aria-pressed') == 'true' and px(2, 10) == BLUE
+          and page.locator('select[aria-label="Animação"] option').count() == 2)
+
+    a.btn('Mais opções').click()
+    with page.expect_download() as dl:
+        a.btn('Baixar cópia do projeto').click()
+    copy = open(dl.value.path(), 'rb').read()
+    a.btn('Mais opções').click()
+    page.get_by_test_id('backup-file').set_input_files({'name': 'c.zip', 'mimeType': 'application/zip', 'buffer': copy})
+    page.wait_for_timeout(500)
+    ok = d(L).get_attribute('aria-pressed') == 'true' and px(2, 10) == BLUE
+    d(O).click(); ok = ok and px(45, 10) == BLUE
+    d(S).click(); ok = ok and px(5, 5) == RED
+    check('cópia de segurança guarda animações e direções', ok and page.locator('select[aria-label="Animação"] option').count() == 2)
+
+    a.btn('Organizar animações').click()
+    dialog.get_by_role('button', name='Duplicar Animação 1').click()
+    check('duplicar animação', page.locator('select[aria-label="Animação"] option').count() == 3)
+    dialog.get_by_role('button', name='Excluir andar').click()
+    page.get_by_role('button', name='Cancelar').wait_for()
+    page.screenshot(path=f'{SHOTS}/excluir.png')
+    page.get_by_role('alertdialog').get_by_role('button', name='Excluir').click()
+    check('excluir animação', page.locator('select[aria-label="Animação"] option').count() == 2)
+    dialog.get_by_role('button', name='Copiar quadros').click()
+    swap = page.get_by_role('alertdialog')
+    check('substituir uma direção pede confirmação com o botão certo', swap.get_by_role('button', name='Substituir').count() == 1)
+    swap.get_by_role('button', name='Cancelar').click()
+    dialog.get_by_role('button', name='Fechar', exact=True).click()
+
+    for w, h in [(320, 568), (360, 640), (360, 740), (412, 915), (740, 360), (1280, 800)]:
+        page.set_viewport_size({'width': w, 'height': h}); page.wait_for_timeout(250)
+        a.btn('Ajustar à tela').click()
+        page.locator('.panel-anim .panel-body').evaluate('e => e.scrollTop = 0'); page.wait_for_timeout(200)
+        over = page.evaluate("[...document.querySelectorAll('.anim-row > *')].filter(e => e.getBoundingClientRect().right > innerWidth + .5 || e.scrollWidth > e.clientWidth + 1).map(e => e.textContent || e.ariaLabel)")
+        check(f'{w}x{h}: direções e controles cabem na largura', not over, over)
+        page.screenshot(path=f'{SHOTS}/dir_{w}x{h}.png')
+    ctx.close()
+
+
 with sync_playwright() as p:
     browser = p.chromium.launch()
-    for suite in (desktop, mobile, phones, android, animation, migration):
+    for suite in (desktop, mobile, phones, android, animation, directions, migration):
         try:
             suite(browser)
         except Exception as e:

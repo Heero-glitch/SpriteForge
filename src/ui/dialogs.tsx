@@ -65,7 +65,7 @@ export function OpenDialog({ currentId, onOpen, onDeleted, onClose }: OpenProps)
                 <Thumb project={p} />
                 <span>
                   <b>{p.name}</b>{p.id === currentId && ' (aberto)'}
-                  <small>{p.width}×{p.height} · {p.frames.length} quadro(s) · {p.layers.length} camada(s) · {new Date(p.updatedAt).toLocaleString('pt-BR')}</small>
+                  <small>{p.width}×{p.height} · {p.anims.length} animação(ões) · {p.layers.length} camada(s) · {new Date(p.updatedAt).toLocaleString('pt-BR')}</small>
                 </span>
               </button>
               <button aria-label={`Excluir ${p.name}`} onClick={async () => {
@@ -103,7 +103,9 @@ export function FilesDialog({ project: p, change, openProject, notify, onClose, 
   const input = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<{ name: string; img: RawImage } | null>(null);
   const [error, setError] = useState('');
-  const base = safeName(p.name);
+  // Com mais de uma animação ou direção, o nome do arquivo diz de onde veio.
+  const several = p.anims.length > 1 || p.anims.some((a) => Object.values(a.clips).some((c) => c.length));
+  const base = safeName(p.name) + (several ? `_${safeName(p.anims[p.anim].name)}_${p.dir}` : '');
   const png = (data: Uint8ClampedArray) => encodePNG({ width: p.width, height: p.height, data });
 
   const run = async (job: () => Promise<void>, ok: string) => {
@@ -153,7 +155,7 @@ export function FilesDialog({ project: p, change, openProject, notify, onClose, 
           </div>
         </div>
       )}
-      <h3>Exportar PNG ({p.width}×{p.height}, sem redimensionar){p.frames.length > 1 && ` — quadro ${p.frame + 1}`}</h3>
+      <h3>Exportar PNG ({p.width}×{p.height}, sem redimensionar){several && ` — ${p.anims[p.anim].name} ${p.dir}`}{p.frames.length > 1 && ` — quadro ${p.frame + 1}`}</h3>
       <button onClick={() => run(() => saveFile(`${base}${p.frames.length > 1 ? `_q${p.frame + 1}` : ''}.png`, png(composite(p.layers, p.width, p.height)), 'image/png'), 'Imagem composta exportada.')}>Imagem composta</button>
       <button onClick={() => run(() => saveFile(`${base}_${safeName(activeLayer(p).name)}.png`, png(activeLayer(p).data), 'image/png'), 'Camada exportada.')}>Camada ativa</button>
       <button onClick={() => run(async () => {

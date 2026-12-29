@@ -20,17 +20,30 @@ export interface Layer {
 /** Pixels guardados de um quadro, por id de camada (vazio no quadro atual). */
 export interface Frame { id: string; cels: Record<string, Uint8ClampedArray> }
 
+/** N = costas, S = frente, L = direita, O = esquerda. */
+export type Dir = 'N' | 'S' | 'L' | 'O';
+
+/**
+ * Uma ação do personagem (parado, andar…) com quadros para cada direção.
+ * Os quadros da animação e direção em edição ficam em `Project.frames`
+ * (a lista correspondente em `clips` fica vazia).
+ */
+export interface Animation { id: string; name: string; fps: number; loop: boolean; clips: Record<Dir, Frame[]> }
+
 export interface GridSettings { visible: boolean; w: number; h: number; color: string }
 
 export interface Project {
-  version: 2;
+  version: 3;
   id: string;
   name: string;
   width: number;
   height: number;
   layers: Layer[]; // índice 0 = camada de baixo
   activeLayerId: string;
-  frames: Frame[];
+  anims: Animation[];
+  anim: number; // animação em edição
+  dir: Dir; // direção em edição
+  frames: Frame[]; // quadros da animação e direção em edição
   frame: number; // índice do quadro em edição
   fps: number;
   loop: boolean;

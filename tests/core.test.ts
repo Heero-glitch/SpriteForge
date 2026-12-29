@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import * as an from '../src/core/anims';
 import * as fr from '../src/core/frames';
 import { slice, suggestCell } from '../src/core/spritesheet';
 import { strToU8, zipSync } from 'fflate';
@@ -168,9 +169,9 @@ describe('quadros', () => {
     expect([h.present.frame, reds(h.present)]).toEqual([1, [1, 2]]);
   });
   it('migra projeto da Fase 1', () => {
-    const { frames, frame, fps, loop, ...old } = paint(proj.createProject('v1', 4, 4), 9);
+    const { frames, frame, fps, loop, anims, anim, dir, ...old } = paint(proj.createProject('v1', 4, 4), 9);
     const p = fr.migrate({ ...old, version: 1 } as never);
-    expect([p.version, p.frames.length, p.frame, p.fps, p.layers[0].data[0]]).toEqual([2, 1, 0, 8, 9]);
+    expect([p.version, p.frames.length, p.frame, p.fps, p.layers[0].data[0]]).toEqual([3, 1, 0, 8, 9]);
   });
   it('cópia do projeto guarda a animação', () => {
     let p = paint(proj.createProject('a', 4, 4), 1);
@@ -203,5 +204,99 @@ describe('spritesheet', () => {
   });
   it('sugere a célula', () => {
     expect(suggestCell(img, 8, 8)).toEqual({ w: 8, h: 8 });
+  });
+});
+
+describe('animações e direções', () => {
+  const paint = (p: ReturnType<typeof proj.createProject>, v: number, x = 0) => {
+    const data = p.layers[0].data.slice();
+    data.set([v, 0, 0, 255], x * 4);
+    return proj.updateLayer(p, p.layers[0].id, { data });
+  };
+  const red = (p: ReturnType<typeof proj.createProject>, x = 0) => p.layers[0].data[x * 4];
+  const base = () => paint(proj.createProject('a', 4, 4), 1);
+
+  it('cada direção tem os próprios quadros', () => {
+    let p = an.selectClip(base(), 0, 'N');
+    expect([red(p), p.frames.length]).toEqual([0, 1]);
+    p = fr.addFrame(paint(p, 2));
+    p = an.selectClip(p, 0, 'S');
+    expect([red(p), p.frames.length]).toEqual([1, 1]);
+    p = an.selectClip(p, 0, 'N');
+    expect([red(p), p.frames.length, an.hasArt(p, 0, 'S'), an.hasArt(p, 0, 'L')]).toEqual([2, 2, true, false]);
+  });
+
+  it('cada animação tem o próprio FPS e loop', () => {
+    let p: ReturnType<typeof proj.createProject> = { ...base(), fps: 12, loop: false };
+    p = an.addAnim(p);
+    expect([p.anim, p.fps, p.loop, red(p)]).toEqual([1, 8, true, 0]);
+    p = an.selectClip(p, 0, 'S');
+    expect([p.fps, p.loop, red(p)]).toEqual([12, false, 1]);
+  });
+
+  it('duplica, reordena, renomeia e exclui animações', () => {
+    let p = an.duplicateAnim(base(), 0);
+    expect([p.anims.map((a) => a.name), p.anim, red(p)]).toEqual([['Animação 1', 'Animação 1 cópia'], 1, 1]);
+    p = an.renameAnim(paint(p, 5), 1, ' andar ');
+    p = an.moveAnim(p, 1, -1);
+    expect([p.anims[0].name, p.anim, red(p)]).toEqual(['andar', 0, 5]);
+    p = an.deleteAnim(p, 0);
+    expect([p.anims.length, p.anim, red(p)]).toEqual([1, 0, 1]);
+    expect(an.deleteAnim(p, 0)).toBe(p);
+  });
+
+  it('copia espelhado de outra direção sem alterar a origem', () => {
+    let p = an.selectClip(base(), 0, 'L');
+    p = an.selectClip(paint(p, 7, 0), 0, 'O');
+    p = an.copyDirection(p, 'L', true);
+    expect([red(p, 0), red(p, 3)]).toEqual([0, 7]);
+    expect(red(an.selectClip(p, 0, 'L'), 0)).toBe(7);
+    expect(an.copyDirection(p, 'N', false)).toBe(p);
+  });
+
+  it('duplicar camada alcança todas as direções', () => {
+    let p = an.selectClip(base(), 0, 'N');
+    p = proj.duplicateLayer(p, p.layers[0].id);
+    p = an.selectClip(p, 0, 'S');
+    expect(p.layers[1].data[0]).toBe(1);
+  });
+
+  it('desfazer e refazer mesmo depois de trocar de animação', () => {
+    const start = base();
+    let h = hist.commit(hist.initHistory(start), paint(start, 2));
+    h = hist.commit(h, an.addAnim(h.present));
+    h = hist.commit(h, paint(h.present, 9));
+    h = hist.amend(h, an.selectClip(h.present, 0, 'S'));
+    h = hist.amend(h, { ...h.present, fps: 24 });
+    h = hist.undo(h);
+    expect([h.present.anim, red(h.present), h.present.fps]).toEqual([1, 0, 8]);
+    h = hist.redo(h);
+    expect([h.present.anim, red(h.present)]).toEqual([1, 9]);
+    expect(an.selectClip(h.present, 0, 'S').fps).toBe(24);
+    h = hist.undo(hist.undo(h));
+    expect([h.present.anims.length, red(h.present)]).toEqual([1, 2]);
+  });
+
+  it('migra projeto da Fase 2 para a direção Sul', () => {
+    const { anims, anim, dir, ...old } = fr.addFrame(base());
+    const p = fr.migrate({ ...old, version: 2, fps: 6 } as never);
+    expect([p.version, p.dir, p.anims.length, p.frames.length, p.fps]).toEqual([3, 'S', 1, 2, 6]);
+  });
+
+  it('cópia do projeto guarda animações e direções', () => {
+    let p = an.selectClip(base(), 0, 'L');
+    p = an.addAnim(paint(p, 2));
+    p = an.renameAnim(paint({ ...p, fps: 15 }, 3), 1, 'regar');
+    const q = importProject(exportProject(p));
+    expect([q.anim, q.dir, q.fps, q.anims[1].name, red(q)]).toEqual([1, 'L', 15, 'regar', 3]);
+    expect([red(an.selectClip(q, 0, 'S')), red(an.selectClip(q, 0, 'L'))]).toEqual([1, 2]);
+  });
+
+  it('abre cópia da Fase 2', () => {
+    const png = encodePNG({ width: 2, height: 2, data: new Uint8ClampedArray(16).fill(7) });
+    const meta = { format: 'spriteforge', version: 2, name: 'v2', width: 2, height: 2, fps: 4, loop: false,
+      layers: [{ name: 'c' }], frames: [['a.png'], ['a.png']], frame: 1 };
+    const q = importProject(zipSync({ 'projeto.json': strToU8(JSON.stringify(meta)), 'a.png': png }));
+    expect([q.dir, q.frames.length, q.frame, q.fps, q.loop, red(q)]).toEqual(['S', 2, 1, 4, false, 7]);
   });
 });

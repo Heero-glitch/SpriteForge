@@ -1,8 +1,8 @@
 /** Criação de projetos e operações de camada (todas puras). */
-import { newFrame } from './frames';
+import { newAnim, newFrame } from './frames';
 import { createBuffer } from './raster';
 import { RURAL_PALETTE } from './palettes';
-import type { Layer, Project } from './types';
+import type { Frame, Layer, Project } from './types';
 
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
 
@@ -13,8 +13,8 @@ export function createLayer(name: string, w: number, h: number, data = createBuf
 export function createProject(name: string, width = 48, height = 64, palette = RURAL_PALETTE.colors): Project {
   const layer = createLayer('Camada 1', width, height);
   return {
-    version: 2, id: newId(), name: name.trim() || 'Sem nome', width, height,
-    layers: [layer], activeLayerId: layer.id, frames: [newFrame()], frame: 0, fps: 8, loop: true, palette: [...palette],
+    version: 3, id: newId(), name: name.trim() || 'Sem nome', width, height,
+    layers: [layer], activeLayerId: layer.id, anims: [newAnim('Animação 1')], anim: 0, dir: 'S', frames: [newFrame()], frame: 0, fps: 8, loop: true, palette: [...palette],
     grid: { visible: true, w: 1, h: 1, color: '#808080' },
     createdAt: Date.now(), updatedAt: Date.now(),
   };
@@ -44,9 +44,12 @@ export function duplicateLayer(p: Project, id: string): Project {
   const src = p.layers.find((l) => l.id === id);
   if (!src) return p;
   const copy = { ...src, id: newId(), name: `${src.name} cópia`, locked: false, data: src.data.slice() };
-  // A cópia leva os pixels de todos os quadros.
-  const frames = p.frames.map((f) => (f.cels[id] ? { ...f, cels: { ...f.cels, [copy.id]: f.cels[id] } } : f));
-  return insertLayer({ ...p, frames, activeLayerId: id }, copy);
+  // A cópia leva os pixels de todos os quadros, animações e direções.
+  const dup = (f: Frame) => (f.cels[id] ? { ...f, cels: { ...f.cels, [copy.id]: f.cels[id] } } : f);
+  const anims = p.anims.map((a) => ({
+    ...a, clips: { N: a.clips.N.map(dup), S: a.clips.S.map(dup), L: a.clips.L.map(dup), O: a.clips.O.map(dup) },
+  }));
+  return insertLayer({ ...p, anims, frames: p.frames.map(dup), activeLayerId: id }, copy);
 }
 
 /** Não exclui camada bloqueada nem a última camada. */

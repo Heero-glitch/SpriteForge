@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toHex } from './core/color';
 import * as hist from './core/history';
+import { selectClip } from './core/anims';
 import { selectFrame } from './core/frames';
 import { activeLayer, createProject, updateLayer } from './core/project';
 import { createBuffer, type Buf } from './core/raster';
-import type { Project, Rect, RGBA, ToolId, ToolOptions } from './core/types';
+import type { Dir, Project, Rect, RGBA, ToolId, ToolOptions } from './core/types';
 import { CanvasView, type CanvasHandle, type OnionSettings } from './editor/CanvasView';
 import * as db from './storage/db';
+import { AnimationsDialog, PreviewDialog } from './ui/AnimDialogs';
 import { SheetDialog } from './ui/SheetDialog';
 import { Timeline } from './ui/Timeline';
 import { usePwa } from './platform/pwa';
@@ -23,7 +25,7 @@ const TOOLS: [ToolId, string][] = [
 const KEYS: Record<string, ToolId> = { b: 'pencil', e: 'eraser', g: 'fill', i: 'picker', l: 'line', u: 'rect', f: 'rectFill', m: 'select', v: 'move', h: 'pan' };
 
 type Panel = 'colors' | 'layers' | 'props' | 'anim';
-type Dialog = 'new' | 'open' | 'files' | 'app' | 'sheet' | null;
+type Dialog = 'new' | 'open' | 'files' | 'app' | 'sheet' | 'anims' | 'preview' | null;
 
 export default function App() {
   const [history, setHistory] = useState<hist.History | null>(null);
@@ -142,13 +144,19 @@ export default function App() {
     return () => clearInterval(t);
   }, [isPlaying, fps, loop, total]);
   // Qualquer edição, troca de quadro ou projeto encerra a reprodução.
-  useEffect(() => { setPlaying(null); }, [project?.id, project?.layers, project?.frame]);
+  useEffect(() => { setPlaying(null); }, [project?.id, project?.layers, project?.frame, project?.anim, project?.dir]);
   useEffect(() => { if (panel !== 'anim') setPlaying(null); }, [panel]);
   const changeOnion = (o: OnionSettings) => { setOnion(o); db.setSetting('onion', o).catch(() => {}); };
   const goFrame = useCallback((i: number) => {
     setPlaying(null);
     setSelection(null);
     setHistory((h) => h && hist.amend(h, selectFrame(h.present, i)));
+  }, []);
+
+  const goClip = useCallback((anim: number, dir: Dir) => {
+    setPlaying(null);
+    setSelection(null);
+    setHistory((h) => h && hist.amend(h, selectClip(h.present, anim, dir)));
   }, []);
 
   // ---------- Edição ----------
@@ -280,7 +288,7 @@ export default function App() {
 
       <aside className="panels">
         {section('anim', 'Animação', <Timeline project={project} change={(p) => { setSelection(null); change(p); }} amend={amend}
-          goFrame={goFrame} playing={playing} setPlaying={(i) => { setSelection(null); setPlaying(i); }}
+          goFrame={goFrame} goClip={goClip} onAnimations={() => setDialog('anims')} onPreview={() => { setPlaying(null); setDialog('preview'); }} playing={playing} setPlaying={(i) => { setSelection(null); setPlaying(i); }}
           onion={onion} setOnion={changeOnion} onSheet={() => setDialog('sheet')} notify={notify} />)}
         {section('colors', 'Cores', <ColorPanel color={color} setColor={setColor} history={recent} palette={project.palette}
           setPalette={(palette) => amend({ ...project, palette })} notify={notify} />)}
@@ -304,6 +312,8 @@ export default function App() {
       {dialog === 'open' && <OpenDialog currentId={project.id} onOpen={openProject} onDeleted={deleteProject} onClose={() => setDialog(null)} />}
       {dialog === 'app' && <AppMenu project={project} openProject={openProject} beforeUpdate={async () => { await flush(true); }} notify={notify} onClose={() => setDialog(null)} />}
       {dialog === 'files' && <FilesDialog project={project} change={change} openProject={openProject} notify={notify} onClose={() => setDialog(null)} onSheet={() => setDialog('sheet')} />}
+      {dialog === 'anims' && <AnimationsDialog project={project} change={(p) => { setSelection(null); change(p); }} goClip={goClip} notify={notify} onClose={() => setDialog(null)} />}
+      {dialog === 'preview' && <PreviewDialog project={project} goClip={goClip} onClose={() => setDialog(null)} />}
       {dialog === 'sheet' && <SheetDialog project={project} openProject={openProject} change={change} notify={notify} onClose={() => setDialog(null)} />}
     </div>
   );

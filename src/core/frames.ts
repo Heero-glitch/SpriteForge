@@ -4,7 +4,7 @@
  * ficam guardados em `frames[i].cels`, por id de camada.
  */
 import { createBuffer, type Buf } from './raster';
-import type { Frame, Layer, Project } from './types';
+import type { Animation, Frame, Layer, Project } from './types';
 
 export const MAX_FRAMES = 256;
 export const MAX_PROJECT_BYTES = 192 * 1024 * 1024;
@@ -21,10 +21,18 @@ function blank(w: number, h: number) {
   return b;
 }
 
-/** Projetos da Fase 1 (versão 1) viram animações de um quadro. */
+export const emptyClips = (): Animation['clips'] => ({ N: [], S: [], L: [], O: [] });
+export const newAnim = (name: string, fps = 8, loop = true): Animation =>
+  ({ id: newFrame().id, name, fps, loop, clips: emptyClips() });
+
+/** Projetos das fases 1 e 2 viram a direção Sul (frente) da primeira animação. */
 export function migrate(p: Project): Project {
-  if (p.frames?.length) return p;
-  return { ...p, version: 2, frames: [newFrame()], frame: 0, fps: 8, loop: true };
+  if (p.anims?.length) return p;
+  const fps = p.fps ?? 8, loop = p.loop ?? true;
+  return {
+    ...p, version: 3, anims: [newAnim('Animação 1', fps, loop)], anim: 0, dir: 'S',
+    frames: p.frames?.length ? p.frames : [newFrame()], frame: p.frame ?? 0, fps, loop,
+  };
 }
 
 /** Camadas com os pixels do quadro `i`. */
@@ -34,10 +42,10 @@ export function frameLayers(p: Project, i: number): Layer[] {
 }
 
 /** Todos os quadros com seus pixels, inclusive o atual. */
-const stash = (p: Project): Frame[] =>
+export const stash = (p: Project): Frame[] =>
   p.frames.map((f, i) => (i === p.frame ? { ...f, cels: Object.fromEntries(p.layers.map((l) => [l.id, l.data])) } : f));
 
-function load(p: Project, frames: Frame[], index: number): Project {
+export function load(p: Project, frames: Frame[], index: number): Project {
   const cels = frames[index].cels;
   return {
     ...p,
@@ -51,10 +59,14 @@ export function selectFrame(p: Project, i: number): Project {
   return i === p.frame || i < 0 || i >= p.frames.length ? p : load(p, stash(p), i);
 }
 
-export function roomFor(p: Project, extra: number): boolean {
-  const n = p.frames.length + extra;
-  return n <= MAX_FRAMES && n * p.layers.length * p.width * p.height * 4 <= MAX_PROJECT_BYTES;
-}
+/** Quadros de todas as animações e direções. */
+export const totalFrames = (p: Project) =>
+  p.anims.reduce((sum, a) => sum + Object.values(a.clips).reduce((n, c) => n + c.length, 0), p.frames.length);
+
+export const fitsMemory = (p: Project, extra: number) =>
+  (totalFrames(p) + extra) * p.layers.length * p.width * p.height * 4 <= MAX_PROJECT_BYTES;
+
+export const roomFor = (p: Project, extra: number) => p.frames.length + extra <= MAX_FRAMES && fitsMemory(p, extra);
 
 function insert(p: Project, added: Frame[]): Project {
   if (!added.length || !roomFor(p, added.length)) return p;

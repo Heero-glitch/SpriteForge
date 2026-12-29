@@ -1,38 +1,55 @@
-/** Cópia de um projeto inteiro em .zip (projeto.json + um PNG por camada e quadro). */
+/** Cópia de um projeto inteiro em .zip (projeto.json + um PNG por camada, quadro, direção e animação). */
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { frameLayers, MAX_FRAMES, newFrame, selectFrame } from './frames';
+import { allAnims, DIRS, MAX_ANIMS, selectClip } from './anims';
+import { emptyClips, load, MAX_FRAMES, newAnim, newFrame, selectFrame } from './frames';
 import { decodePNG, encodePNG } from './png';
 import { createLayer, createProject } from './project';
-import type { Project } from './types';
+import type { Animation, Dir, Frame, Project } from './types';
 
 export function exportProject(p: Project): Uint8Array {
   const files: Record<string, Uint8Array> = {};
   const two = (n: number) => String(n + 1).padStart(2, '0');
-  const frames = p.frames.map((_, f) => frameLayers(p, f).map((l, i) => {
-    const file = `quadros/${two(f)}/${two(i)}.png`;
-    files[file] = encodePNG({ width: p.width, height: p.height, data: l.data });
-    return file;
+  const blank = new Uint8ClampedArray(p.width * p.height * 4);
+  const animations = allAnims(p).map((a, ai) => ({
+    name: a.name, fps: a.fps, loop: a.loop,
+    clips: Object.fromEntries(DIRS.map((d) => [d, a.clips[d].map((frame, f) => p.layers.map((l, i) => {
+      const file = `quadros/${two(ai)}/${d}/${two(f)}/${two(i)}.png`;
+      files[file] = encodePNG({ width: p.width, height: p.height, data: frame.cels[l.id] ?? blank });
+      return file;
+    }))])),
   }));
   files['projeto.json'] = strToU8(JSON.stringify({
-    format: 'spriteforge', version: 2, name: p.name, width: p.width, height: p.height,
+    format: 'spriteforge', version: 3, name: p.name, width: p.width, height: p.height,
     grid: p.grid, palette: p.palette, active: p.layers.findIndex((l) => l.id === p.activeLayerId),
-    fps: p.fps, loop: p.loop, frame: p.frame,
+    anim: p.anim, dir: p.dir, frame: p.frame,
     layers: p.layers.map((l) => ({ name: l.name, visible: l.visible, locked: l.locked, opacity: l.opacity })),
-    frames,
+    animations,
   }, null, 2));
   return zipSync(files, { level: 0 });
 }
 
-/** Abre sempre como projeto novo. Aceita cópias da Fase 1 (versão 1). */
+interface Stored { name: string; fps: number; loop: boolean; clips: Partial<Record<Dir, unknown[][]>> }
+
+/** Abre sempre como projeto novo. Aceita cópias das fases anteriores (versões 1 e 2). */
 export function importProject(bytes: Uint8Array): Project {
   const invalid = () => new Error('Este arquivo não é uma cópia de projeto do SpriteForge.');
   let files: Record<string, Uint8Array>;
   try { files = unzipSync(bytes); } catch { throw invalid(); }
   if (!files['projeto.json']) throw invalid();
   const m = JSON.parse(strFromU8(files['projeto.json']));
-  if (m.format !== 'spriteforge' || ![1, 2].includes(m.version) || !Array.isArray(m.layers) || !m.layers.length) throw invalid();
-  const frameFiles: unknown[][] = m.version === 1 ? [m.layers.map((l: { file: string }) => l.file)] : m.frames;
-  if (!Array.isArray(frameFiles) || !frameFiles.length || frameFiles.length > MAX_FRAMES) throw invalid();
+  if (m.format !== 'spriteforge' || ![1, 2, 3].includes(m.version) || !Array.isArray(m.layers) || !m.layers.length) throw invalid();
+
+  const stored: Stored[] = m.version === 3 ? m.animations : [{
+    name: 'Animação 1', fps: m.fps, loop: m.loop,
+    clips: { S: m.version === 1 ? [m.layers.map((l: { file: string }) => l.file)] : m.frames },
+  }];
+  if (!Array.isArray(stored) || !stored.length || stored.length > MAX_ANIMS) throw invalid();
+
+  const layers = m.layers.map((l: Record<string, unknown>) => ({
+    ...createLayer(String(l.name), m.width, m.height),
+    visible: l.visible !== false, locked: l.locked === true,
+    opacity: Math.max(0, Math.min(1, Number(l.opacity ?? 1))),
+  }));
   const read = (name: unknown) => {
     const png = files[String(name)];
     if (!png) throw invalid();
@@ -40,18 +57,25 @@ export function importProject(bytes: Uint8Array): Project {
     if (img.width !== m.width || img.height !== m.height) throw invalid();
     return img.data;
   };
-  const layers = m.layers.map((l: Record<string, unknown>, i: number) => ({
-    ...createLayer(String(l.name), m.width, m.height, read(frameFiles[0][i])),
-    visible: l.visible !== false, locked: l.locked === true,
-    opacity: Math.max(0, Math.min(1, Number(l.opacity ?? 1))),
-  }));
-  const frames = frameFiles.map((names, f) =>
-    newFrame(f === 0 ? {} : Object.fromEntries(layers.map((l: { id: string }, i: number) => [l.id, read(names[i])]))));
-  const base = createProject(String(m.name), m.width, m.height, m.palette);
-  const project: Project = {
-    ...base, grid: { ...base.grid, ...m.grid }, layers, frames, frame: 0,
-    fps: Math.max(1, Math.min(60, Number(m.fps) || 8)), loop: m.loop !== false,
-    activeLayerId: (layers[m.active] ?? layers[0]).id,
+  const clip = (list: unknown): Frame[] => {
+    if (list === undefined) return [];
+    if (!Array.isArray(list) || list.length > MAX_FRAMES) throw invalid();
+    return list.map((names) => newFrame(Object.fromEntries(layers.map((l: { id: string }, i: number) => [l.id, read(names[i])]))));
   };
+  const anims: Animation[] = stored.map((a) => ({
+    ...newAnim(String(a.name), Math.max(1, Math.min(60, Number(a.fps) || 8)), a.loop !== false),
+    clips: Object.assign(emptyClips(), Object.fromEntries(DIRS.map((d) => [d, clip(a.clips?.[d])]))),
+  }));
+
+  // A primeira direção com quadros vira a lista em edição; depois segue para a salva no arquivo.
+  const first = DIRS.find((d) => anims[0].clips[d].length) ?? 'S';
+  const frames = anims[0].clips[first].length ? anims[0].clips[first] : [newFrame()];
+  anims[0] = { ...anims[0], clips: { ...anims[0].clips, [first]: [] } };
+  const base = createProject(String(m.name), m.width, m.height, m.palette);
+  let project: Project = load({
+    ...base, grid: { ...base.grid, ...m.grid }, layers, anims, anim: 0, dir: first,
+    fps: anims[0].fps, loop: anims[0].loop, activeLayerId: (layers[m.active] ?? layers[0]).id,
+  }, frames, 0);
+  if (m.version === 3 && DIRS.includes(m.dir)) project = selectClip(project, Number(m.anim) || 0, m.dir);
   return selectFrame(project, Number(m.frame) || 0);
 }

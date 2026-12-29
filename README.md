@@ -1,4 +1,4 @@
-# SpriteForge Studio — Fases 1 e 2 (versão 1.2)
+# SpriteForge Studio — Fases 1 a 3 (versão 1.3)
 
 Editor de sprites 2D para Android e computador, com destino à Godot 4.
 
@@ -31,6 +31,14 @@ Copie o PNG para o projeto. Para pixel art sem borrão, use `CanvasItem > Textur
 ## Animação
 
 Quadros, timeline, FPS (1 a 60), loop, onion skin e importação de spritesheet. Detalhes em `docs/GUIA-ANDROID.md`. Atalhos: `,` e `.` trocam de quadro.
+
+## Direções e organização
+
+Um projeto é um personagem. Cada animação (parado, andar, regar…) tem quadros próprios para N (costas), S (frente), L (direita) e O (esquerda), além de FPS e loop próprios. As camadas valem para todas.
+
+- Na aba **Animação**, escolha a animação e a direção. O ponto no botão indica que há desenho.
+- **Organizar animações:** criar, renomear, reordenar, duplicar, excluir e copiar quadros de outra direção, com opção de espelhar.
+- **Ver 4 direções:** as quatro tocando juntas; toque em uma para editar.
 
 ## Seus dados
 

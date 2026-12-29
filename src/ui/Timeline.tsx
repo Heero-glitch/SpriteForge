@@ -1,7 +1,8 @@
 /** Timeline: quadros, reprodução, FPS, loop e onion skin. */
 import { memo, useEffect, useRef } from 'react';
+import { DIR_NAMES, DIRS, hasArt } from '../core/anims';
 import { addFrame, deleteFrame, duplicateFrame, frameLayers, moveFrame, roomFor } from '../core/frames';
-import type { Layer, Project } from '../core/types';
+import type { Dir, Layer, Project } from '../core/types';
 import type { OnionSettings } from '../editor/CanvasView';
 import { Thumb } from './dialogs';
 import { Icon } from './Icon';
@@ -18,6 +19,9 @@ interface Props {
   change: (p: Project) => void; // entra no histórico
   amend: (p: Project) => void;
   goFrame: (i: number) => void;
+  goClip: (anim: number, dir: Dir) => void;
+  onAnimations: () => void;
+  onPreview: () => void;
   playing: number | null;
   setPlaying: (i: number | null) => void;
   onion: OnionSettings;
@@ -28,7 +32,7 @@ interface Props {
 
 const FPS = [1, 2, 4, 6, 8, 10, 12, 15, 24, 30, 60];
 
-export function Timeline({ project: p, change, amend, goFrame, playing, setPlaying, onion, setOnion, onSheet, notify }: Props) {
+export function Timeline({ project: p, change, amend, goFrame, goClip, onAnimations, onPreview, playing, setPlaying, onion, setOnion, onSheet, notify }: Props) {
   const strip = useRef<HTMLDivElement>(null);
   const shown = playing ?? p.frame;
   const n = p.frames.length;
@@ -42,6 +46,16 @@ export function Timeline({ project: p, change, amend, goFrame, playing, setPlayi
 
   return (
     <div className="panel-body">
+      <div className="anim-head">
+      <div className="anim-row clip-row">
+        <select aria-label="Animação" value={p.anim} onChange={(e) => goClip(+e.target.value, p.dir)}>
+          {p.anims.map((a, i) => <option key={a.id} value={i}>{a.name}</option>)}
+        </select>
+        {DIRS.map((d) => (
+          <button key={d} aria-label={`Direção ${DIR_NAMES[d]}`} aria-pressed={p.dir === d}
+            className={(p.dir === d ? 'on' : '') + (hasArt(p, p.anim, d) ? ' drawn' : '')} onClick={() => goClip(p.anim, d)}>{d}</button>
+        ))}
+      </div>
       <div className="anim-row">
         <button aria-label={playing === null ? 'Reproduzir' : 'Pausar'} className={playing !== null ? 'on' : ''} disabled={n < 2}
           onClick={() => setPlaying(playing === null ? (!p.loop && p.frame === n - 1 ? 0 : p.frame) : null)}>
@@ -54,6 +68,7 @@ export function Timeline({ project: p, change, amend, goFrame, playing, setPlayi
           {(FPS.includes(p.fps) ? FPS : [...FPS, p.fps].sort((a, b) => a - b)).map((f) => <option key={f} value={f}>{f} FPS</option>)}
         </select>
         <button aria-label="Repetir em loop" aria-pressed={p.loop} className={p.loop ? 'on' : ''} onClick={() => amend({ ...p, loop: !p.loop })}><Icon name="loop" /></button>
+      </div>
       </div>
       <div className="strip" ref={strip}>
         {p.frames.map((f, i) => (
@@ -71,6 +86,10 @@ export function Timeline({ project: p, change, amend, goFrame, playing, setPlayi
         <button aria-label="Excluir quadro" disabled={n < 2} onClick={() => change(deleteFrame(p))}><Icon name="clear" /></button>
         <button aria-label="Onion skin" aria-pressed={onion.enabled} className={onion.enabled ? 'on' : ''}
           onClick={() => setOnion({ ...onion, enabled: !onion.enabled })}><Icon name="onion" /></button>
+      </div>
+      <div className="anim-row">
+        <button onClick={onAnimations}>Organizar animações</button>
+        <button onClick={onPreview}>Ver 4 direções</button>
       </div>
       {onion.enabled && (
         <>

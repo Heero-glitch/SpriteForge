@@ -1,5 +1,5 @@
 /** Confirmação dentro do app: funciona igual no navegador, na PWA e no APK. */
-export function ask(message: string): Promise<boolean> {
+export function ask(message: string, action = 'Excluir'): Promise<boolean> {
   return new Promise((resolve) => {
     const back = document.createElement('div');
     back.className = 'backdrop';
@@ -19,7 +19,7 @@ export function ask(message: string): Promise<boolean> {
       row.appendChild(b);
     };
     button('Cancelar', false);
-    button('Excluir', true, 'primary');
+    button(action, true, 'primary');
     box.append(text, row);
     back.appendChild(box);
     document.body.appendChild(back);
