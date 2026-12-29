@@ -50,6 +50,8 @@ function restore(target: Project, current: Project): Project {
   return {
     ...current,
     layers: target.layers,
+    // Categorias e combinações salvas voltam junto; o registro de trocas é mantido.
+    character: target.character && current.character ? { ...target.character, showBackpackWithPoncho: current.character.showBackpackWithPoncho } : target.character,
     anims,
     anim: target.anim,
     dir: target.dir,

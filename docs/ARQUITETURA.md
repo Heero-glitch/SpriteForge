@@ -13,7 +13,9 @@ src/
     spritesheet.ts divisão em células
     color.ts       hexadecimal
     palettes.ts    paleta rural inicial
+  character/         especificação, ordem de desenho, regras, peças e exemplos (Fase 4)
   storage/db.ts      IndexedDB (projetos, paletas, preferências)
+  storage/pack.ts    grava cada imagem à parte, comprimida
   platform/files.ts  salvar arquivos (navegador ou APK)
   platform/pwa.ts    instalação, offline, atualização, tela cheia
   core/backup.ts     cópia de projeto em .zip
@@ -34,7 +36,14 @@ tests/         core.test.ts (Vitest), e2e.py e publicacao.py (Playwright)
 
 `Project` versão 3. Os pixels do quadro em edição ficam em `layers[].data`; os demais quadros da mesma animação e direção, em `frames[i].cels`; as outras listas, em `anims[a].clips[N|S|L|O]`. Assim as ferramentas não mudaram. Projetos das versões 1 e 2 viram a direção Sul da primeira animação.
 
-## Próximas fases (não implementadas)
+## Personagens (Fase 4)
 
-- **Fase 4 (roupas):** metadados de camada, mapeados a partir do `layers_spec.json`.
-- **Fase 5 (Godot 4):** módulo de exportação usando `frameLayers` + `composite` + `encodePNG`, gerando JSON e `.tres`.
+Cada peça é uma camada (`Layer.piece`), portanto já tem pixels próprios por animação, direção e quadro. `renderLayers` ordena pelo Z da categoria na direção atual, esconde a mochila sob o poncho e aplica as máscaras de cabelo; todo desenho composto passa por ele.
+
+## Armazenamento
+
+Banco versão 2. O registro do projeto guarda referências; cada imagem vai comprimida para a loja `cels`, uma vez. O salvamento grava só as novas e apaga as sem uso, na mesma transação. Projetos antigos são lidos como estavam e convertidos na primeira gravação. **Depois de abrir na 1.4, uma versão anterior do app não lê mais o banco.**
+
+## Próxima fase (não implementada)
+
+- **Fase 5 (Godot 4):** exportação usando `frameLayers` + `renderLayers` + `composite` + `encodePNG`, gerando JSON e `.tres`, com o pivot (24, 58).

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { zipSync } from 'fflate';
+import { createCharacter } from '../character/create';
+import { renderLayers } from '../character/render';
 import { decodePNG, encodePNG, MAX_SIZE, type RawImage } from '../core/png';
 import { activeLayer, createLayer, createProject, insertLayer } from '../core/project';
 import { composite, placeImage } from '../core/raster';
@@ -24,6 +26,7 @@ export function NewProjectDialog({ onCreate, onClose }: { onCreate: (p: Project)
   const [name, setName] = useState('Novo sprite');
   const [w, setW] = useState('48');
   const [h, setH] = useState('64');
+  const [demo, setDemo] = useState(true);
   const valid = (v: string) => Number.isInteger(+v) && +v >= 1 && +v <= MAX_SIZE;
   return (
     <Modal title="Novo projeto" onClose={onClose}>
@@ -41,6 +44,9 @@ export function NewProjectDialog({ onCreate, onClose }: { onCreate: (p: Project)
         {!(valid(w) && valid(h)) && <p className="error">Use números inteiros de 1 a {MAX_SIZE}.</p>}
         <button type="submit" className="primary" disabled={!(valid(w) && valid(h))}>Criar</button>
       </form>
+      <h3>Personagem modular (48×64)</h3>
+      <label className="check"><input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} /> Incluir peças de exemplo</label>
+      <button onClick={() => onCreate(createCharacter(name === 'Novo sprite' ? 'Protagonista' : name, demo))}>Novo personagem do protagonista</button>
     </Modal>
   );
 }
@@ -85,7 +91,7 @@ export function Thumb({ project: p }: { project: Project }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     ref.current!.getContext('2d')!.putImageData(
-      new ImageData(composite(p.layers, p.width, p.height) as Uint8ClampedArray<ArrayBuffer>, p.width, p.height), 0, 0);
+      new ImageData(composite(renderLayers(p), p.width, p.height) as Uint8ClampedArray<ArrayBuffer>, p.width, p.height), 0, 0);
   }, [p]);
   return <canvas ref={ref} width={p.width} height={p.height} className="thumb" />;
 }
@@ -156,7 +162,7 @@ export function FilesDialog({ project: p, change, openProject, notify, onClose, 
         </div>
       )}
       <h3>Exportar PNG ({p.width}×{p.height}, sem redimensionar){several && ` — ${p.anims[p.anim].name} ${p.dir}`}{p.frames.length > 1 && ` — quadro ${p.frame + 1}`}</h3>
-      <button onClick={() => run(() => saveFile(`${base}${p.frames.length > 1 ? `_q${p.frame + 1}` : ''}.png`, png(composite(p.layers, p.width, p.height)), 'image/png'), 'Imagem composta exportada.')}>Imagem composta</button>
+      <button onClick={() => run(() => saveFile(`${base}${p.frames.length > 1 ? `_q${p.frame + 1}` : ''}.png`, png(composite(renderLayers(p), p.width, p.height)), 'image/png'), 'Imagem composta exportada.')}>Imagem composta</button>
       <button onClick={() => run(() => saveFile(`${base}_${safeName(activeLayer(p).name)}.png`, png(activeLayer(p).data), 'image/png'), 'Camada exportada.')}>Camada ativa</button>
       <button onClick={() => run(async () => {
         const files: Record<string, Uint8Array> = {};

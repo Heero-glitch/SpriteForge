@@ -16,7 +16,7 @@ export function allAnims(p: Project): Animation[] {
 }
 
 /** Passa a editar `anims[a]` na direção `dir`. Direção nunca usada ganha um quadro vazio. */
-function activate(p: Project, anims: Animation[], a: number, dir: Dir): Project {
+export function activate(p: Project, anims: Animation[], a: number, dir: Dir): Project {
   const target = anims[a];
   const frames = target.clips[dir].length ? target.clips[dir] : [newFrame()];
   const rest = anims.map((x, i) => (i === a ? { ...x, clips: { ...x.clips, [dir]: [] } } : x));
@@ -49,6 +49,7 @@ export function duplicateAnim(p: Project, i: number): Project {
   const size = src ? DIRS.reduce((n, d) => n + src.clips[d].length, 0) : 0;
   if (!src || all.length >= MAX_ANIMS || !fitsMemory(p, size)) return p;
   const copy: Animation = {
+    type: src.type, loopRange: src.loopRange,
     ...newAnim(freeName(p, `${src.name} cópia`), src.fps, src.loop),
     clips: { N: copyFrames(src.clips.N), S: copyFrames(src.clips.S), L: copyFrames(src.clips.L), O: copyFrames(src.clips.O) },
   };
@@ -122,4 +123,22 @@ function hasPixels(b: Buf): boolean {
 export function hasArt(p: Project, a: number, dir: Dir): boolean {
   const ids = p.layers.map((l) => l.id);
   return clipFrames(p, a, dir).some((f) => ids.some((id) => f.cels[id] && hasPixels(f.cels[id])));
+}
+
+/** Próximo quadro na reprodução; null = terminou (sem loop). */
+export function nextFrame(i: number, total: number, loop: boolean, range?: [number, number]): number | null {
+  if (loop && range) {
+    const end = Math.min(range[1], total - 1);
+    return i === end || i + 1 >= total ? Math.min(range[0], end) : i + 1;
+  }
+  if (i + 1 < total) return i + 1;
+  return loop ? 0 : null;
+}
+
+/** Quadro mostrado depois de `tick` passos a partir do primeiro. */
+export function frameAt(tick: number, total: number, loop: boolean, range?: [number, number]): number {
+  if (!loop) return Math.min(tick, total - 1);
+  if (!range) return tick % total;
+  const end = Math.min(range[1], total - 1), start = Math.min(range[0], end);
+  return tick <= end ? tick : start + ((tick - start) % (end - start + 1));
 }

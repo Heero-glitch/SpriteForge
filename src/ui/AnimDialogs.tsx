@@ -1,6 +1,10 @@
 /** Organização das animações e pré-visualização das quatro direções. */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { addAnim, clipFrames, copyDirection, deleteAnim, DIR_NAMES, DIRS, duplicateAnim, hasArt, moveAnim, renameAnim } from '../core/anims';
+import { renderLayers } from '../character/render';
+import { specWarnings } from '../character/create';
+import { ANIM_TYPES } from '../character/spec';
+import { frameAt } from '../core/anims';
 import { composite, type Buf } from '../core/raster';
 import type { Dir, Project } from '../core/types';
 import { ask } from './confirm';
@@ -36,6 +40,7 @@ export function AnimationsDialog({ project: p, change, goClip, notify, onClose }
                 onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
               <button onClick={() => { goClip(i, p.dir); onClose(); }}>Editar</button>
             </div>
+            {p.character && <AnimRules project={p} index={i} change={change} />}
             <div className="row">
               <span className="muted grow">{DIRS.filter((d) => hasArt(p, i, d)).join(' ') || 'sem desenho'}</span>
               <button aria-label={`Subir ${a.name}`} disabled={i === 0} onClick={() => change(moveAnim(p, i, -1))}>↑</button>
@@ -95,7 +100,7 @@ export function PreviewDialog({ project: p, goClip, onClose }: PreviewProps) {
     dir,
     drawn: hasArt(p, anim, dir),
     images: (clipFrames(p, anim, dir).length ? clipFrames(p, anim, dir) : [{ id: '', cels: {} as Record<string, Buf> }]).map((f) =>
-      composite(p.layers.map((l) => ({ ...l, data: f.cels[l.id] ?? new Uint8ClampedArray(p.width * p.height * 4) })), p.width, p.height)),
+      composite(renderLayers(p, p.layers.map((l) => ({ ...l, data: f.cels[l.id] ?? new Uint8ClampedArray(p.width * p.height * 4) })), dir), p.width, p.height)),
   })), [p, anim]);
   const longest = Math.max(...clips.map((c) => c.images.length));
   const ended = !loop && tick >= longest - 1;
@@ -119,7 +124,7 @@ export function PreviewDialog({ project: p, goClip, onClose }: PreviewProps) {
       </div>
       <div className="previews">
         {clips.map(({ dir, drawn, images }) => {
-          const i = loop ? tick % images.length : Math.min(tick, images.length - 1);
+          const i = frameAt(tick, images.length, loop, p.anims[anim].loopRange);
           return (
             <button key={dir} data-frame={i} aria-label={`Editar ${DIR_NAMES[dir]}`} onClick={() => { goClip(anim, dir); onClose(); }}>
               <Tile width={p.width} height={p.height} image={images[i]} label={`Prévia ${dir}`} />
@@ -131,5 +136,38 @@ export function PreviewDialog({ project: p, goClip, onClose }: PreviewProps) {
       </div>
       <p className="muted">{fps} FPS · {loop ? 'em loop' : 'toca uma vez'}. Toque em uma direção para editá-la.</p>
     </Modal>
+  );
+}
+
+/** Tipo da animação na especificação, avisos de faixa e loop parcial. */
+function AnimRules({ project: p, index, change }: { project: Project; index: number; change: (p: Project) => void }) {
+  const a = p.anims[index];
+  const counts = Object.fromEntries(DIRS.map((d) => [d, hasArt(p, index, d) ? clipFrames(p, index, d).length : 0]));
+  const fps = index === p.anim ? p.fps : a.fps;
+  const loop = index === p.anim ? p.loop : a.loop;
+  const longest = Math.max(1, ...DIRS.map((d) => clipFrames(p, index, d).length));
+  const set = (patch: Partial<Project['anims'][number]>) => change({ ...p, anims: p.anims.map((x, i) => (i === index ? { ...x, ...patch } : x)) });
+  const [from, to] = a.loopRange ?? [0, longest - 1];
+  const pick = (value: number, label: string, apply: (v: number) => [number, number]) => (
+    <label className="field grow">{label}
+      <select aria-label={`${label} (${a.name})`} value={Math.min(value, longest - 1)} onChange={(e) => set({ loopRange: apply(+e.target.value) })}>
+        {Array.from({ length: longest }, (_, i) => <option key={i} value={i}>quadro {i + 1}</option>)}
+      </select>
+    </label>
+  );
+  return (
+    <>
+      <select aria-label={`Tipo de ${a.name}`} value={a.type ?? ''} onChange={(e) => set({ type: e.target.value || undefined })}>
+        <option value="">Sem tipo (livre)</option>
+        {Object.entries(ANIM_TYPES).map(([id, label]) => <option key={id} value={id}>{label} ({id})</option>)}
+      </select>
+      {loop && longest > 1 && (
+        <>
+          <label className="check"><input type="checkbox" checked={!!a.loopRange} onChange={(e) => set({ loopRange: e.target.checked ? [0, longest - 1] : undefined })} /> Loop parcial (repetir só um trecho)</label>
+          {a.loopRange && <div className="row">{pick(from, 'Repetir de', (v) => [v, Math.max(v, to)])}{pick(to, 'até', (v) => [Math.min(from, v), v])}</div>}
+        </>
+      )}
+      {specWarnings(a, fps, counts).map((w) => <p key={w} className="error">{w}</p>)}
+    </>
   );
 }

@@ -1,5 +1,7 @@
 /** Área de desenho: renderização, zoom/pan e gestos de ponteiro. */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { categoryOf, renderLayers, shownIn } from '../character/render';
+import { GUIDES, PIVOT } from '../character/spec';
 import { frameLayers } from '../core/frames';
 import { activeLayer } from '../core/project';
 import {
@@ -24,6 +26,8 @@ interface Props {
   playing: number | null; // quadro exibido durante a reprodução
   onStop: () => void;
   onion: OnionSettings;
+  guides: boolean;
+  pivot: boolean;
   selection: Rect | null;
   onSelection: (r: Rect | null) => void;
   onCommit: (layerId: string, data: Buf) => void;
@@ -88,7 +92,7 @@ export const CanvasView = forwardRef<CanvasHandle, Props>(function CanvasView(pr
       : p.layers;
     const s = sprite.current;
     if (s.width !== p.width || s.height !== p.height) { s.width = p.width; s.height = p.height; }
-    s.getContext('2d')!.putImageData(new ImageData(composite(layers, p.width, p.height) as Uint8ClampedArray<ArrayBuffer>, p.width, p.height), 0, 0);
+    s.getContext('2d')!.putImageData(new ImageData(composite(renderLayers(p, layers), p.width, p.height) as Uint8ClampedArray<ArrayBuffer>, p.width, p.height), 0, 0);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, cv.width, cv.height);
@@ -119,7 +123,7 @@ export const CanvasView = forwardRef<CanvasHandle, Props>(function CanvasView(pr
         let i = p.frame + step;
         if (p.loop) i = (i + n) % n;
         if (!show || i < 0 || i >= n || i === p.frame) continue;
-        const data = composite(frameLayers(p, i), p.width, p.height);
+        const data = composite(renderLayers(p, frameLayers(p, i)), p.width, p.height);
         for (let k = 0; k < data.length; k += 4) for (let c = 0; c < 3; c++) data[k + c] = data[k + c] * 0.35 + tint[c] * 0.65;
         t.getContext('2d')!.putImageData(new ImageData(data as Uint8ClampedArray<ArrayBuffer>, p.width, p.height), 0, 0);
         ctx.globalAlpha = onion.opacity;
@@ -129,6 +133,16 @@ export const CanvasView = forwardRef<CanvasHandle, Props>(function CanvasView(pr
     }
     ctx.drawImage(s, ox, oy, w, h);
 
+    // A máscara de cabelo não faz parte do desenho: aparece em magenta só enquanto é editada.
+    const mask = layers.find((l) => l.id === p.activeLayerId && l.maskFor);
+    if (mask && playing === null) {
+      ctx.fillStyle = '#ff2fd080';
+      for (let k = 3; k < mask.data.length; k += 4) if (mask.data[k]) {
+        const i = (k - 3) / 4;
+        ctx.fillRect(ox + (i % p.width) * scale, oy + Math.floor(i / p.width) * scale, scale, scale);
+      }
+    }
+
     const g = p.grid;
     if (g.visible && scale * Math.min(g.w, g.h) >= 4) {
       ctx.fillStyle = g.color;
@@ -137,6 +151,18 @@ export const CanvasView = forwardRef<CanvasHandle, Props>(function CanvasView(pr
       for (let j = g.h; j < p.height; j += g.h) ctx.fillRect(ox, oy + j * scale, w, 1);
       ctx.globalAlpha = 1;
     }
+    // Guias anatômicas e pivot da especificação (só na tela).
+    if (p.character && latest.current.guides) {
+      ctx.fillStyle = '#0088aacc';
+      for (const g of GUIDES) if (g.from > 0) ctx.fillRect(ox, oy + g.from * scale, w, Math.max(1, Math.round(dpr)));
+    }
+    if (p.character && latest.current.pivot) {
+      const px = ox + PIVOT.x * scale, py = oy + PIVOT.y * scale, r = 8 * dpr, t = Math.max(2, Math.round(2 * dpr));
+      ctx.fillStyle = '#e0007a';
+      ctx.fillRect(px - r, py - t / 2, r * 2, t);
+      ctx.fillRect(px - t / 2, py - r, t, r * 2);
+    }
+    cv.dataset.guides = String(!!p.character && latest.current.guides);
     ctx.strokeStyle = '#666';
     ctx.lineWidth = 1;
     ctx.strokeRect(ox - 0.5, oy - 0.5, w + 1, h + 1);
@@ -208,10 +234,13 @@ export const CanvasView = forwardRef<CanvasHandle, Props>(function CanvasView(pr
   };
 
   const editable = () => {
-    const l = activeLayer(latest.current.project);
+    const p = latest.current.project;
+    const l = activeLayer(p);
+    const shown = shownIn(p, l, p.dir);
     if (l.locked) latest.current.onNotice('A camada ativa está bloqueada.');
-    else if (!l.visible) latest.current.onNotice('A camada ativa está oculta.');
-    return !l.locked && l.visible;
+    else if (!l.visible) latest.current.onNotice(l.piece ? `Vista a peça "${l.name}" para editá-la.` : 'A camada ativa está oculta.');
+    else if (!shown) latest.current.onNotice(`${categoryOf(p, l)?.label} não aparecem nesta direção (definido na especificação).`);
+    return !l.locked && l.visible && shown;
   };
 
   useImperativeHandle(ref, () => ({
@@ -249,7 +278,7 @@ export const CanvasView = forwardRef<CanvasHandle, Props>(function CanvasView(pr
   }, [draw, fit]);
 
   useLayoutEffect(() => { floating.current = null; fit(); }, [props.project.id, fit]);
-  useEffect(redraw, [props.project, props.selection, props.playing, props.onion, redraw]);
+  useEffect(redraw, [props.project, props.selection, props.playing, props.onion, props.guides, props.pivot, redraw]);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
   useEffect(() => {
@@ -288,7 +317,7 @@ export const CanvasView = forwardRef<CanvasHandle, Props>(function CanvasView(pr
   const pick = (pt: Point) => {
     const { project: p, options, onPick } = latest.current;
     if (pt.x < 0 || pt.y < 0 || pt.x >= p.width || pt.y >= p.height) return;
-    const buf = options.pickAll ? composite(p.layers, p.width, p.height) : activeLayer(p).data;
+    const buf = options.pickAll ? composite(renderLayers(p), p.width, p.height) : activeLayer(p).data;
     const c = getPixel(buf, p.width, pt.x, pt.y);
     if (c[3] > 0) onPick(c);
   };

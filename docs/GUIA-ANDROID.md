@@ -1,4 +1,4 @@
-# SpriteForge Studio 1.3 — tudo pelo Android
+# SpriteForge Studio 1.4 — tudo pelo Android
 
 Não é preciso computador, terminal nem Android Studio. Você usa o Chrome e o app **Arquivos** do celular.
 
@@ -24,7 +24,7 @@ Se algum botão não aparecer, ative **⋮ → Site para computador** no Chrome.
 ## Caminho B — Netlify Drop (mais rápido, código privado)
 
 1. Crie uma conta grátis em netlify.com.
-2. Abra app.netlify.com/drop e envie `SpriteForge-v1.3.0-site.zip` (sem descompactar).
+2. Abra app.netlify.com/drop e envie `SpriteForge-v1.4.0-site.zip` (sem descompactar).
 3. Abra o endereço gerado.
 
 Sem entrar na conta, o site fica protegido por senha até você registrá-lo.
@@ -68,6 +68,11 @@ PNGs e cópias vão para a pasta **Download** (app **Arquivos**). Projetos ficam
 - A exportação PNG salva o **quadro atual**. Exportar a folha inteira é da Fase 5.
 
 ## Roteiro de teste no seu aparelho
+
+- [ ] Criar o personagem com peças de exemplo e trocar roupas (ver `PERSONAGENS.md`)
+- [ ] Desenhar numa peça com o dedo e ver as 4 direções mudarem
+- [ ] Desfazer uma troca de roupa
+- [ ] Fechar o app e reabrir: a combinação continua
 
 - [ ] Trocar entre N, S, L e O e desenhar em cada uma
 - [ ] Copiar L para O espelhado

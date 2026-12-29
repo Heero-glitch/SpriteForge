@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toHex } from './core/color';
 import * as hist from './core/history';
-import { selectClip } from './core/anims';
+import { nextFrame, selectClip } from './core/anims';
+import { canBeCharacter, toCharacter } from './character/create';
+import { toggle } from './character/rules';
+import { WardrobePanel } from './ui/WardrobePanel';
 import { selectFrame } from './core/frames';
 import { activeLayer, createProject, updateLayer } from './core/project';
 import { createBuffer, type Buf } from './core/raster';
@@ -24,7 +27,7 @@ const TOOLS: [ToolId, string][] = [
 ];
 const KEYS: Record<string, ToolId> = { b: 'pencil', e: 'eraser', g: 'fill', i: 'picker', l: 'line', u: 'rect', f: 'rectFill', m: 'select', v: 'move', h: 'pan' };
 
-type Panel = 'colors' | 'layers' | 'props' | 'anim';
+type Panel = 'colors' | 'layers' | 'props' | 'anim' | 'wardrobe';
 type Dialog = 'new' | 'open' | 'files' | 'app' | 'sheet' | 'anims' | 'preview' | null;
 
 export default function App() {
@@ -44,6 +47,10 @@ export default function App() {
   const [playing, setPlaying] = useState<number | null>(null);
   const [onion, setOnion] = useState<OnionSettings>({ enabled: false, before: true, after: false, opacity: 0.4 });
   const stop = useCallback(() => setPlaying(null), []);
+  const [view, setView] = useState({ guides: false, pivot: true });
+  const changeView = (v: typeof view) => { setView(v); db.setSetting('view', v).catch(() => {}); };
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 4000); return () => clearTimeout(t); }, []);
 
   // Botão Voltar do Android: fecha janela ou painel em vez de sair do app.
   const overlay = !!dialog || !!panel;
@@ -104,6 +111,8 @@ export default function App() {
         saved.current = p ?? null;
         const savedOnion = await db.getSetting<OnionSettings>('onion');
         if (savedOnion) setOnion(savedOnion);
+        const savedView = await db.getSetting<{ guides: boolean; pivot: boolean }>('view');
+        if (savedView) setView(savedView);
         setRecent((await db.getSetting<string[]>('recentColors')) ?? []);
         navigator.storage?.persist?.().catch(() => {});
       } catch {
@@ -134,15 +143,12 @@ export default function App() {
   // ---------- Reprodução ----------
   const fps = project?.fps ?? 8, loop = project?.loop ?? true, total = project?.frames.length ?? 1;
   const isPlaying = playing !== null;
+  const range = project?.anims[project.anim].loopRange;
   useEffect(() => {
     if (!isPlaying) return;
-    const t = setInterval(() => setPlaying((i) => {
-      if (i === null) return null;
-      if (i + 1 < total) return i + 1;
-      return loop ? 0 : null; // sem loop: para ao terminar
-    }), 1000 / fps);
+    const t = setInterval(() => setPlaying((i) => (i === null ? null : nextFrame(i, total, loop, range))), 1000 / fps);
     return () => clearInterval(t);
-  }, [isPlaying, fps, loop, total]);
+  }, [isPlaying, fps, loop, total, range]);
   // Qualquer edição, troca de quadro ou projeto encerra a reprodução.
   useEffect(() => { setPlaying(null); }, [project?.id, project?.layers, project?.frame, project?.anim, project?.dir]);
   useEffect(() => { if (panel !== 'anim') setPlaying(null); }, [panel]);
@@ -231,7 +237,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [undo, redo, flush, notify, goFrame]);
 
-  if (!history || !project) return <div className="loading">Carregando…</div>;
+  if (!history || !project) return <div className="loading">{slow ? 'Carregando… Se houver outra aba do SpriteForge aberta, feche-a.' : 'Carregando…'}</div>;
 
   const clearLayer = () => eraseArea(null);
   const togglePanel = (p: Panel) => setPanel(panel === p ? null : p);
@@ -243,7 +249,7 @@ export default function App() {
   );
 
   return (
-    <div className="app">
+    <div className={'app' + (project.character ? ' character' : '')}>
       <header className="topbar">
         <div className="title">
           <input aria-label="Nome do projeto" value={project.name}
@@ -281,7 +287,7 @@ export default function App() {
 
       <main>
         <CanvasView ref={canvas} project={project} tool={tool} options={options} color={color}
-          selection={selection} playing={playing} onStop={stop} onion={onion} onSelection={setSelection} onCommit={onCommit}
+          selection={selection} guides={view.guides} pivot={view.pivot} playing={playing} onStop={stop} onion={onion} onSelection={setSelection} onCommit={onCommit}
           onPick={setColor} onColorUsed={onColorUsed} onNotice={notify} onZoom={setZoom} />
         {toast && <div className="toast" role="alert">{toast}</div>}
       </main>
@@ -292,11 +298,15 @@ export default function App() {
           onion={onion} setOnion={changeOnion} onSheet={() => setDialog('sheet')} notify={notify} />)}
         {section('colors', 'Cores', <ColorPanel color={color} setColor={setColor} history={recent} palette={project.palette}
           setPalette={(palette) => amend({ ...project, palette })} notify={notify} />)}
+        {project.character && section('wardrobe', 'Roupas', <WardrobePanel project={project} change={(p) => { setSelection(null); change(p); }}
+          amend={amend} goClip={goClip} view={view} setView={changeView} notify={notify} />)}
         {section('layers', 'Camadas', <LayersPanel project={project} change={change}
+          toggle={(id) => { const r = toggle(project, id); if (r.error) notify(r.error); else change(r.project); }} notify={notify}
           select={(id) => { setSelection(null); amend({ ...project, activeLayerId: id }); }} />)}
         {section('props', 'Propriedades', <PropertiesPanel project={project} tool={tool} options={options} setOptions={setOptions}
           setProject={amend} selection={selection} clearSelection={() => setSelection(null)} eraseSelection={() => eraseArea(selection)}
-          nudge={(x, y) => canvas.current!.nudge(x, y)} />)}
+          nudge={(x, y) => canvas.current!.nudge(x, y)}
+          makeCharacter={canBeCharacter(project) ? () => { change(toCharacter(project)); setPanel('wardrobe'); } : undefined} />)}
       </aside>
 
       <nav className="tabs" aria-label="Painéis">
@@ -304,6 +314,7 @@ export default function App() {
         <button className={panel === 'colors' ? 'on' : ''} aria-expanded={panel === 'colors'} onClick={() => togglePanel('colors')}>
           <span className="dot"><span style={{ background: toHex(color) }} /></span>Cores
         </button>
+        {project.character && <button className={panel === 'wardrobe' ? 'on' : ''} aria-expanded={panel === 'wardrobe'} onClick={() => togglePanel('wardrobe')}>Roupas</button>}
         <button className={panel === 'layers' ? 'on' : ''} aria-expanded={panel === 'layers'} onClick={() => togglePanel('layers')}>Camadas</button>
         <button className={panel === 'props' ? 'on' : ''} aria-expanded={panel === 'props'} onClick={() => togglePanel('props')}>Propriedades</button>
       </nav>

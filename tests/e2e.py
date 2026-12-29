@@ -3,7 +3,7 @@ Testes no navegador (Chromium): mouse no computador e toque em tela de celular.
 Uso: npm run build && npm run preview (porta 4173) e depois: npm run test:e2e
 Requer: pip install playwright pillow && playwright install chromium
 """
-import io, json, os, sys, tempfile, zipfile
+import io, json, os, re, sys, tempfile, zipfile
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
@@ -579,9 +579,174 @@ def directions(browser):
     ctx.close()
 
 
+def character(browser):
+    ctx = browser.new_context(viewport={'width': 360, 'height': 740}, has_touch=True, is_mobile=True, accept_downloads=True)
+    page = ctx.new_page(); watch(page)
+    page.goto(URL); page.locator('.canvas-wrap canvas').wait_for(); a = App(page)
+    dialog = page.get_by_role('dialog')
+    a.btn('Novo projeto').click(); a.btn('Novo personagem do protagonista').click()
+    a.panel('Roupas')
+    look = lambda: a.image()
+    group = lambda g: page.get_by_role('group', name=g, exact=True)
+    chip = lambda g, n: group(g).get_by_role('button', name=re.compile('^' + re.escape(n) + r'\s*(exemplo)?$', re.I))
+    worn = lambda g, n: chip(g, n).get_attribute('aria-pressed') == 'true'
+    see = lambda d: a.btn(f'Ver {d}').click()
+    DIRS = ['Norte (costas)', 'Sul (frente)', 'Leste (direita)', 'Oeste (esquerda)']
+    def four():
+        out = []
+        for d in DIRS:
+            see(d); out.append(look())
+        see('Sul (frente)')
+        return out
+
+    base = four()
+    check('personagem aparece nas quatro direções', all(i.size == (48, 64) and i.getbbox() for i in base) and len({i.tobytes() for i in base}) == 4)
+    check('peças são marcadas como exemplo', group('Chapéus').locator('em').count() == 5)
+
+    def shot(nome):
+        see_dir = []
+        for im in four(): see_dir.append(im)
+        sheet = Image.new('RGBA', (48 * 4, 64), (120, 150, 100, 255))
+        for i, im in enumerate(see_dir): sheet.alpha_composite(im, (i * 48, 0))
+        sheet.resize((48 * 24, 64 * 6), Image.NEAREST).save(f'{SHOTS}/combo_{nome}.png')
+        return see_dir
+    shot('1_campeiro')
+
+    chip('Chapéus', 'Boné').click()
+    check('trocar chapéu tira o anterior', worn('Chapéus', 'Boné') and not worn('Chapéus', 'Chapéu gaúcho'))
+    now = look()
+    check('troca aparece no PNG em tempo real', now.tobytes() != base[1].tobytes())
+    a.btn('Desfazer troca').click()
+    check('desfazer troca de roupa', worn('Chapéus', 'Chapéu gaúcho') and look().tobytes() == base[1].tobytes())
+
+    chip('Mochilas', 'Mochila').click()
+    see('Norte (costas)'); with_pack = look().tobytes(); see('Sul (frente)')
+    chip('Casacos e ponchos', 'Poncho gaúcho').click()
+    see('Norte (costas)'); poncho = look().tobytes()
+    page.get_by_label('Mostrar mochila mesmo com poncho').check()
+    check('poncho esconde a mochila', look().tobytes() != poncho)
+    page.get_by_label('Mostrar mochila mesmo com poncho').uncheck(); see('Sul (frente)')
+    chip('Aventais', 'Avental de trabalho').click()
+    check('poncho bloqueia o avental', not worn('Aventais', 'Avental de trabalho') and 'Poncho' in page.get_by_role('alert').inner_text())
+    chip('Casacos e ponchos', 'Colete de trabalho').click()
+    chip('Aventais', 'Avental de trabalho').click()
+    check('avental com colete de trabalho', worn('Aventais', 'Avental de trabalho') and worn('Casacos e ponchos', 'Colete de trabalho'))
+    shot('2_avental')
+    chip('Casacos e ponchos', 'Casaco de lã').click()
+    check('avental recusa outro casaco', not worn('Casacos e ponchos', 'Casaco de lã'))
+
+    for season, label in [('winter', 'inverno'), ('summer', 'verao'), ('spring', 'primavera'), ('autumn', 'outono')]:
+        page.get_by_label('Estação').select_option(season)
+        a.btn('Vestir sugestão').click(); page.wait_for_timeout(100)
+        shot(f'3_{label}')
+    page.get_by_label('Estação').select_option('winter'); a.btn('Vestir sugestão').click()
+    check('sugestão de inverno', worn('Casacos e ponchos', 'Poncho gaúcho') and worn('Chapéus', 'Touca de lã') and worn('Luvas', 'Luvas de inverno'))
+    winter = [i.tobytes() for i in four()]
+    page.get_by_label('Nome da combinação').fill('Inverno'); a.btn('Salvar').last if False else page.locator('.panel-wardrobe').get_by_role('button', name='Salvar', exact=True).click()
+    a.btn('Tirar tudo').click()
+    check('tirar tudo deixa vazio', a.count() == 0)
+    a.btn('Inverno').click()
+    check('combinação salva volta idêntica', [i.tobytes() for i in four()] == winter)
+    page.get_by_label('Temperatura').fill('20')
+    check('temperatura indica estações', 'Outono' in page.locator('.panel-wardrobe [role=status]').inner_text() and 'Primavera' in page.locator('.panel-wardrobe [role=status]').inner_text())
+
+    # Duplicar e editar uma peça com o dedo, vendo o resultado na hora
+    chip('Camisas', 'Camisa leve').click()
+    a.btn('Tirar tudo').click(); chip('Camisas', 'Camisa leve').click()
+    original = look().tobytes()
+    a.btn('Duplicar peça').click()
+    check('cópia da peça é vestida no lugar', worn('Camisas', 'Camisa leve (exemplo) cópia') if group('Camisas').get_by_role('button', name=re.compile('cópia')).count() == 0 else group('Camisas').get_by_role('button', name=re.compile('cópia')).get_attribute('aria-pressed') == 'true')
+    a.panel('Roupas'); a.color('#00FF00'); a.btn('Ajustar à tela').click(); page.touchscreen.tap(*a.xy(2, 2)); a.panel('Roupas')
+    check('editar a cópia atualiza o personagem', look().getpixel((2, 2)) == (0, 255, 0, 255))
+    chip('Camisas', 'Camisa leve').click()
+    check('a peça original não mudou', look().tobytes() == original)
+
+    # Máscara de cabelo
+    chip('Cabelos', 'Cabelo longo').click(); hair = look()
+    chip('Chapéus', 'Chapéu de palha').click(); before = look()
+    a.btn('Máscara de cabelo').click()
+    a.panel('Roupas'); a.tool('Preenchido'); a.drag((0, 26), (47, 63)); a.tool('Lápis'); a.panel('Roupas')
+    after = look()
+    check('máscara esconde o cabelo sem entrar no desenho', after.tobytes() != before.tobytes() and after.getpixel((17, 30))[3] == 0 and before.getpixel((17, 30))[3] == 255,
+          (before.getpixel((17, 30)), after.getpixel((17, 30))))
+
+    # Nova categoria
+    a.btn('Nova categoria…').click()
+    dialog.get_by_label('Nome da categoria').fill('Capas'); dialog.get_by_role('button', name='Criar categoria').click()
+    a.btn('Nova peça em Capas').click()
+    check('nova categoria e nova peça', group('Capas').locator('.chip[aria-pressed=true]').count() == 1)
+
+    # Exportar / importar peça
+    chip('Chapéus', 'Chapéu de palha').click()
+    with page.expect_download() as dl: a.btn('Exportar peça').click()
+    piece = open(dl.value.path(), 'rb').read()
+    n = group('Chapéus').locator('.chip').count()
+    page.get_by_test_id('piece-file').set_input_files({'name': 'p.zip', 'mimeType': 'application/zip', 'buffer': piece})
+    page.wait_for_timeout(400)
+    check('importar peça exportada', group('Chapéus').locator('.chip').count() == n + 1)
+
+    # Salvar, recarregar, cópia de segurança
+    state = [i.tobytes() for i in four()]
+    a.saved(); page.reload(); page.locator('.canvas-wrap canvas').wait_for(); a.panel('Roupas')
+    check('recupera personagem, peças e combinações', [i.tobytes() for i in four()] == state and a.btn('Inverno').count() == 1 and group('Capas').count() == 1)
+    a.btn('Mais opções').click()
+    with page.expect_download() as dl: a.btn('Baixar cópia do projeto').click()
+    copy = open(dl.value.path(), 'rb').read()
+    a.btn('Mais opções').click()
+    page.get_by_test_id('backup-file').set_input_files({'name': 'c.zip', 'mimeType': 'application/zip', 'buffer': copy})
+    page.wait_for_timeout(800)
+    check('cópia de segurança recupera o personagem', [i.tobytes() for i in four()] == state and a.btn('Inverno').count() == 1)
+
+    stats = page.evaluate("""() => new Promise(ok => { const r = indexedDB.open('spriteforge'); r.onsuccess = () => {
+        const tx = r.result.transaction('cels'); const q = tx.objectStore('cels').getAll();
+        q.onsuccess = () => ok([q.result.length, q.result.reduce((n, b) => n + b.length, 0)]) } })""")
+    check('armazenamento compacto (dois personagens < 200 KB)', stats[1] < 200_000, stats)
+    print('      imagens gravadas, bytes:', stats)
+
+    # Animação continua funcionando com roupas
+    a.panel('Animação')
+    page.locator('select[aria-label="Animação"]').select_option('1')
+    check('andar tem 6 quadros', page.get_by_label('Quadro atual').inner_text() == '1/6')
+    a.btn('Ver 4 direções').click(); page.wait_for_timeout(300)
+    page.screenshot(path=f'{SHOTS}/previa_personagem.png'); dialog.get_by_role('button', name='Fechar', exact=True).click()
+
+    for w, h in [(320, 568), (360, 640), (360, 740), (412, 915), (740, 360), (1280, 800)]:
+        page.set_viewport_size({'width': w, 'height': h}); page.wait_for_timeout(200)
+        if w < 900 and not page.locator('.panel-wardrobe.open').count(): a.panel('Roupas')
+        a.btn('Ajustar à tela').click(); page.wait_for_timeout(200)
+        page.screenshot(path=f'{SHOTS}/roupas_{w}x{h}.png')
+        over = page.evaluate("[...document.querySelectorAll('.tabs button, .panel-wardrobe button')].filter(e => e.offsetParent && (e.getBoundingClientRect().right > innerWidth + .5 || e.scrollWidth > e.clientWidth + 1)).map(e => e.textContent || e.ariaLabel)")
+        ch = page.locator('main').bounding_box()['height']
+        check(f'{w}x{h}: guarda-roupa cabe e sobra desenho', not over and ch >= 110, (over, ch))
+    ctx.close()
+
+
+def legacy(browser):
+    """Projeto da versão 1.3 (banco versão 1, inteiro num registro) abre e passa ao formato novo."""
+    ctx = browser.new_context(viewport={'width': 360, 'height': 740}, accept_downloads=True)
+    page = ctx.new_page(); watch(page)
+    page.goto(URL + 'manifest.webmanifest')
+    page.evaluate("""() => new Promise((ok, fail) => { const r = indexedDB.open('spriteforge', 1);
+      r.onupgradeneeded = () => { r.result.createObjectStore('projects', {keyPath:'id'}); r.result.createObjectStore('palettes', {keyPath:'id'}); r.result.createObjectStore('settings'); };
+      r.onsuccess = () => { const data = new Uint8ClampedArray(48*64*4); data.set([255,0,0,255], 0);
+        const tx = r.result.transaction(['projects','settings'], 'readwrite');
+        const e = {N:[],S:[],L:[],O:[]};
+        tx.objectStore('projects').put({version:3, id:'v13', name:'Projeto 1.3', width:48, height:64, activeLayerId:'c', anim:0, dir:'S',
+          anims:[{id:'a', name:'Animação 1', fps:8, loop:true, clips:e}], frames:[{id:'f', cels:{}}], frame:0, fps:8, loop:true,
+          layers:[{id:'c', name:'Camada 1', visible:true, locked:false, opacity:1, data}], palette:['#000000'],
+          grid:{visible:true,w:1,h:1,color:'#808080'}, createdAt:1, updatedAt:2});
+        tx.objectStore('settings').put('v13', 'lastProject'); tx.oncomplete = () => { r.result.close(); ok() }; tx.onerror = fail } })""")
+    page.goto(URL); page.locator('.canvas-wrap canvas').wait_for(); a = App(page)
+    red = (255, 0, 0, 255)
+    check('projeto da 1.3 abre após a atualização do banco', page.get_by_label('Nome do projeto').input_value() == 'Projeto 1.3' and a.image().getpixel((0, 0)) == red)
+    a.btn('Salvar').click(); page.wait_for_timeout(600); page.reload(); page.locator('.canvas-wrap canvas').wait_for()
+    check('e reabre depois de gravado no formato novo', a.image().getpixel((0, 0)) == red)
+    ctx.close()
+
+
 with sync_playwright() as p:
     browser = p.chromium.launch()
-    for suite in (desktop, mobile, phones, android, animation, directions, migration):
+    for suite in (desktop, mobile, phones, android, animation, directions, migration, character, legacy):
         try:
             suite(browser)
         except Exception as e:

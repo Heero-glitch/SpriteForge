@@ -1,6 +1,8 @@
 /** Painéis: cores/paleta, camadas e propriedades. */
 import { useEffect, useRef, useState } from 'react';
 import { parseHex, toHex } from '../core/color';
+import { duplicatePiece } from '../character/rules';
+import { PROTAGONIST_PALETTE } from '../character/spec';
 import { activeLayer, addLayer, deleteLayer, duplicateLayer, moveLayer, newId, updateLayer } from '../core/project';
 import { RURAL_PALETTE } from '../core/palettes';
 import type { Palette, Project, Rect, RGBA, ToolId, ToolOptions } from '../core/types';
@@ -36,7 +38,7 @@ export function ColorPanel({ color, setColor, history, palette, setPalette, noti
   const refresh = () => db.listPalettes().then(setLibrary).catch(() => notify('Não foi possível ler as paletas.'));
   useEffect(() => { refresh(); }, []);
 
-  const all = [RURAL_PALETTE, ...library];
+  const all = [RURAL_PALETTE, PROTAGONIST_PALETTE, ...library];
   const current = all.find((p) => p.id === chosen) ?? RURAL_PALETTE;
 
   const applyText = () => {
@@ -137,9 +139,11 @@ interface LayersProps {
   project: Project;
   change: (p: Project) => void; // entra no histórico
   select: (id: string) => void;
+  toggle: (id: string) => void; // vestir ou tirar uma peça
+  notify: (m: string) => void;
 }
 
-export function LayersPanel({ project: p, change, select }: LayersProps) {
+export function LayersPanel({ project: p, change, select, toggle, notify }: LayersProps) {
   const active = activeLayer(p);
   const index = p.layers.indexOf(active);
   const [opacity, setOpacity] = useState<number | null>(null);
@@ -159,7 +163,12 @@ export function LayersPanel({ project: p, change, select }: LayersProps) {
     <div className="panel-body">
       <div className="row wrap">
         <button onClick={() => change(addLayer(p))}><Icon name="plus" /> Nova</button>
-        <button onClick={() => change(duplicateLayer(p, active.id))}><Icon name="copy" /> Duplicar</button>
+        <button onClick={() => {
+          if (!active.piece) return change(duplicateLayer(p, active.id));
+          const r = duplicatePiece(p, active.id);
+          if (r.error) notify(r.error);
+          change(r.project);
+        }}><Icon name="copy" /> Duplicar</button>
         <button aria-label="Subir camada" disabled={index === p.layers.length - 1} onClick={() => change(moveLayer(p, active.id, 1))}><Icon name="up" /></button>
         <button aria-label="Descer camada" disabled={index === 0} onClick={() => change(moveLayer(p, active.id, -1))}><Icon name="down" /></button>
         <button aria-label="Excluir camada" disabled={p.layers.length === 1 || active.locked} onClick={() => change(deleteLayer(p, active.id))}><Icon name="clear" /></button>
@@ -167,7 +176,7 @@ export function LayersPanel({ project: p, change, select }: LayersProps) {
       <ul className="layers">
         {[...p.layers].reverse().map((l) => (
           <li key={l.id} className={l.id === active.id ? 'active' : ''}>
-            <button aria-label={`${l.visible ? 'Ocultar' : 'Mostrar'} ${l.name}`} onClick={() => change(updateLayer(p, l.id, { visible: !l.visible }))}>
+            <button aria-label={`${l.visible ? 'Ocultar' : 'Mostrar'} ${l.name}`} disabled={!!l.maskFor} onClick={() => (l.piece ? toggle(l.id) : change(updateLayer(p, l.id, { visible: !l.visible })))}>
               <Icon name={l.visible ? 'eye' : 'eyeOff'} />
             </button>
             <button className="layer-name" aria-current={l.id === active.id} onClick={() => select(l.id)}>
@@ -204,9 +213,10 @@ interface PropsPanelProps {
   clearSelection: () => void;
   eraseSelection: () => void;
   nudge: (dx: number, dy: number) => void;
+  makeCharacter?: () => void;
 }
 
-export function PropertiesPanel({ project: p, tool, options, setOptions, setProject, selection, clearSelection, eraseSelection, nudge }: PropsPanelProps) {
+export function PropertiesPanel({ project: p, tool, options, setOptions, setProject, selection, clearSelection, eraseSelection, nudge, makeCharacter }: PropsPanelProps) {
   const sized = ['pencil', 'eraser', 'line', 'rect'].includes(tool);
   const colored = ['pencil', 'line', 'rect', 'rectFill', 'fill'].includes(tool);
   const num = (v: string, max: number) => Math.max(1, Math.min(max, Math.round(+v) || 1));
@@ -256,6 +266,7 @@ export function PropertiesPanel({ project: p, tool, options, setOptions, setProj
 
       <h3>Projeto</h3>
       <p className="muted">{p.width} × {p.height} px · {p.layers.length} camada(s) · fundo transparente</p>
+      {makeCharacter && <button onClick={makeCharacter}>Usar como personagem (roupas)</button>}
     </div>
   );
 }

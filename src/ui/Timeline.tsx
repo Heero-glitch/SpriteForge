@@ -1,5 +1,6 @@
 /** Timeline: quadros, reprodução, FPS, loop e onion skin. */
 import { memo, useEffect, useRef } from 'react';
+import { specWarnings } from '../character/create';
 import { DIR_NAMES, DIRS, hasArt } from '../core/anims';
 import { addFrame, deleteFrame, duplicateFrame, frameLayers, moveFrame, roomFor } from '../core/frames';
 import type { Dir, Layer, Project } from '../core/types';
@@ -10,8 +11,8 @@ import { Icon } from './Icon';
 /** Só redesenha a miniatura quando os pixels daquele quadro mudam. */
 const FrameThumb = memo(
   ({ project, layers }: { project: Project; layers: Layer[] }) => <Thumb project={{ ...project, layers }} />,
-  (a, b) => a.project.width === b.project.width && a.project.height === b.project.height && a.layers.length === b.layers.length &&
-    a.layers.every((l, i) => l.data === b.layers[i].data && l.visible === b.layers[i].visible && l.opacity === b.layers[i].opacity),
+  (a, b) => a.project.dir === b.project.dir && a.project.character === b.project.character && a.project.width === b.project.width && a.project.height === b.project.height && a.layers.length === b.layers.length &&
+    a.layers.every((l, i) => l.data === b.layers[i].data && l.piece === b.layers[i].piece && l.visible === b.layers[i].visible && l.opacity === b.layers[i].opacity),
 );
 
 interface Props {
@@ -91,6 +92,7 @@ export function Timeline({ project: p, change, amend, goFrame, goClip, onAnimati
         <button onClick={onAnimations}>Organizar animações</button>
         <button onClick={onPreview}>Ver 4 direções</button>
       </div>
+      {specWarnings(p.anims[p.anim], p.fps, { [p.dir]: p.character ? n : 0 }).map((w) => <p key={w} className="muted">{w}</p>)}
       {onion.enabled && (
         <>
           <label className="check"><input type="checkbox" checked={onion.before} onChange={(e) => setOnion({ ...onion, before: e.target.checked })} /> Quadro anterior (vermelho)</label>

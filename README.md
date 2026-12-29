@@ -1,4 +1,4 @@
-# SpriteForge Studio — Fases 1 a 3 (versão 1.3)
+# SpriteForge Studio — Fases 1 a 4 (versão 1.4)
 
 Editor de sprites 2D para Android e computador, com destino à Godot 4.
 
@@ -39,6 +39,10 @@ Um projeto é um personagem. Cada animação (parado, andar, regar…) tem quadr
 - Na aba **Animação**, escolha a animação e a direção. O ponto no botão indica que há desenho.
 - **Organizar animações:** criar, renomear, reordenar, duplicar, excluir e copiar quadros de outra direção, com opção de espelhar.
 - **Ver 4 direções:** as quatro tocando juntas; toque em uma para editar.
+
+## Personagens e roupas
+
+Camadas por parte do corpo, troca de roupas, regras de compatibilidade e estações, a partir de `spec/layers_spec.json`. Veja `docs/PERSONAGENS.md` e `docs/ADAPTACOES-SPEC.md`.
 
 ## Seus dados
 

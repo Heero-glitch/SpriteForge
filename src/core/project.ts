@@ -56,8 +56,10 @@ export function duplicateLayer(p: Project, id: string): Project {
 export function deleteLayer(p: Project, id: string): Project {
   const i = p.layers.findIndex((l) => l.id === id);
   if (i < 0 || p.layers.length === 1 || p.layers[i].locked) return p;
-  const layers = p.layers.filter((l) => l.id !== id);
-  const activeLayerId = p.activeLayerId === id ? layers[Math.max(0, i - 1)].id : p.activeLayerId;
+  // A máscara de cabelo sai junto com o chapéu.
+  const layers = p.layers.filter((l) => l.id !== id && l.maskFor !== id);
+  if (!layers.length) return p;
+  const activeLayerId = layers.some((l) => l.id === p.activeLayerId) ? p.activeLayerId : layers[Math.max(0, Math.min(i, layers.length) - 1)].id;
   return { ...p, layers, activeLayerId };
 }
 

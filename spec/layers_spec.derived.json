@@ -1,0 +1,343 @@
+{
+  "project": "Jogo de Fazenda - Sul do Brasil (Protagonista)",
+  "version": "1.0.0-spriteforge.1",
+  "canvas": {
+    "frame_width": 48,
+    "frame_height": 64,
+    "pivot": {
+      "x": 24,
+      "y": 58
+    },
+    "filter": "Nearest",
+    "antialiasing": false,
+    "background": "transparent"
+  },
+  "anatomical_guides_y": {
+    "top_margin": [
+      0,
+      7
+    ],
+    "hat_and_hair_top": [
+      8,
+      16
+    ],
+    "head_and_face": [
+      17,
+      26
+    ],
+    "eyes_row": [
+      21,
+      22
+    ],
+    "neck_and_scarf": [
+      27,
+      30
+    ],
+    "torso_and_shirt": [
+      31,
+      42
+    ],
+    "belt_and_guaiaca": [
+      39,
+      42
+    ],
+    "pants_or_bombacha": [
+      43,
+      52
+    ],
+    "boots": [
+      53,
+      58
+    ],
+    "bottom_margin": [
+      59,
+      63
+    ]
+  },
+  "directions_order_walk": [
+    "north",
+    "south",
+    "east",
+    "west"
+  ],
+  "animations": {
+    "idle": {
+      "rows": 4,
+      "frames_per_dir": 4,
+      "fps": [
+        4,
+        6
+      ],
+      "loop": true
+    },
+    "walk": {
+      "rows": 4,
+      "frames_per_dir": 6,
+      "fps": [
+        8,
+        10
+      ],
+      "loop": true
+    },
+    "run": {
+      "rows": 4,
+      "frames_per_dir": 6,
+      "fps": [
+        12,
+        14
+      ],
+      "loop": true
+    },
+    "tools": {
+      "rows": 4,
+      "frames_per_dir": [
+        4,
+        6
+      ],
+      "fps": [
+        10,
+        12
+      ],
+      "loop": false
+    },
+    "interactions": {
+      "frames": [
+        3,
+        6
+      ],
+      "fps": [
+        6,
+        10
+      ],
+      "loop": "partial"
+    },
+    "combat": {
+      "rows": 4,
+      "frames_per_dir": [
+        3,
+        6
+      ],
+      "fps": [
+        10,
+        14
+      ],
+      "loop": false
+    }
+  },
+  "layers_z_index": {
+    "shadow": {
+      "south": 0,
+      "north": 0,
+      "east": 0,
+      "west": 0
+    },
+    "body": {
+      "south": 10,
+      "north": 10,
+      "east": 10,
+      "west": 10
+    },
+    "boots": {
+      "south": 20,
+      "north": 20,
+      "east": 20,
+      "west": 20
+    },
+    "pants": {
+      "south": 30,
+      "north": 30,
+      "east": 30,
+      "west": 30
+    },
+    "belts": {
+      "south": 35,
+      "north": 35,
+      "east": 35,
+      "west": 35
+    },
+    "shirts": {
+      "south": 40,
+      "north": 40,
+      "east": 40,
+      "west": 40
+    },
+    "head": {
+      "south": 50,
+      "north": 50,
+      "east": 50,
+      "west": 50
+    },
+    "face": {
+      "south": 55,
+      "north": null,
+      "east": 55,
+      "west": 55
+    },
+    "hair": {
+      "south": 60,
+      "north": 65,
+      "east": 60,
+      "west": 60
+    },
+    "scarves": {
+      "south": 70,
+      "north": 45,
+      "east": 68,
+      "west": 68
+    },
+    "coats_or_ponchos": {
+      "south": 75,
+      "north": 75,
+      "east": 75,
+      "west": 75
+    },
+    "backpacks": {
+      "south": null,
+      "north": 80,
+      "east": 32,
+      "west": 32
+    },
+    "gloves": {
+      "south": 78,
+      "north": 78,
+      "east": 78,
+      "west": 78
+    },
+    "hats": {
+      "south": 90,
+      "north": 90,
+      "east": 90,
+      "west": 90
+    },
+    "glasses": {
+      "south": 95,
+      "north": null,
+      "east": 95,
+      "west": 95
+    },
+    "tool": {
+      "south": 85,
+      "north": 15,
+      "east": 85,
+      "west": 85
+    },
+    "aprons": {
+      "south": 72,
+      "north": 42,
+      "east": 72,
+      "west": 72
+    }
+  },
+  "compatibility_rules": {
+    "headgear_slot_exclusive": [
+      "hat_gaucho",
+      "hat_straw",
+      "cap",
+      "beanie_wool",
+      "hat_spring"
+    ],
+    "neck_slot_exclusive": [
+      "scarf_gaucho",
+      "scarf_winter"
+    ],
+    "waist_slot_exclusive": [
+      "belt_simple",
+      "belt_guaiaca"
+    ],
+    "poncho_rules": {
+      "hides_backpacks_default": true,
+      "blocks_apron_work": true,
+      "requires_hair_mask_under_hat": true
+    },
+    "apron_rules": {
+      "blocks_poncho": true,
+      "allowed_coats": [
+        "vest_work"
+      ]
+    }
+  },
+  "seasonal_temperature_rules": {
+    "winter": {
+      "temp_c_max": 13,
+      "recommended": [
+        "poncho_gaucho",
+        "coat_wool",
+        "gloves_winter",
+        "scarf_winter",
+        "beanie_wool",
+        "boots_winter"
+      ]
+    },
+    "autumn": {
+      "temp_c_range": [
+        14,
+        23
+      ],
+      "recommended": [
+        "shirt_plaid",
+        "vest_work",
+        "jacket_light",
+        "boots_camp"
+      ]
+    },
+    "spring": {
+      "temp_c_range": [
+        16,
+        25
+      ],
+      "recommended": [
+        "shirt_light",
+        "vest_spring",
+        "hat_spring"
+      ]
+    },
+    "summer": {
+      "temp_c_min": 24,
+      "recommended": [
+        "shirt_short_sleeve",
+        "tshirt_basic",
+        "bombacha_light",
+        "hat_straw",
+        "footwear_light"
+      ]
+    }
+  },
+  "palette_base": {
+    "outline_external": "#23191E",
+    "outline_internal": "#3B2A2E",
+    "skin": {
+      "base": "#E5B89B",
+      "shadow": "#C48E70",
+      "highlight": "#F3D0B8"
+    },
+    "leather_brown": {
+      "base": "#5A3825",
+      "shadow": "#3B2216",
+      "highlight": "#85573B"
+    },
+    "shirt_white": {
+      "base": "#EFECE6",
+      "shadow": "#C9C2B6"
+    },
+    "bombacha_beige": {
+      "base": "#B89F7D",
+      "shadow": "#8E7454",
+      "highlight": "#D2BC9E"
+    },
+    "scarf_red": {
+      "base": "#A62C2B",
+      "shadow": "#6E1918"
+    }
+  },
+  "spriteforge_adaptations": {
+    "derived_from": "layers_spec.json 1.0.0",
+    "approved": "2026-12-29",
+    "aprons": "categoria nova (o original tem regras de avental, mas não a camada)",
+    "hat_spring": "incluído na exclusividade de chapéus",
+    "hair_mask": "vale para qualquer chapéu; a máscara é pintada pelo autor",
+    "loop_partial": "o autor escolhe o trecho de quadros que se repete",
+    "ranges": "listas de dois números são mínimo e máximo; o modelo começa no mínimo",
+    "interactions_directions": 4,
+    "one_piece_per_category": "uma peça por categoria por vez (configurável em categorias novas)"
+  }
+}
