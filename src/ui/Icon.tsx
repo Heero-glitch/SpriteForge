@@ -1,0 +1,47 @@
+const PATHS: Record<string, string> = {
+  pencil: 'M4 20l1-4L16 5l3 3L8 19l-4 1zM14 7l3 3',
+  eraser: 'M8 20h12M5 16l9-11 6 5-8 10H8l-3-4zM9 11l6 5',
+  fill: 'M5 11l7-7 7 7-7 7-7-7zM5 11h14M20 16c1 2 2 3 0 4s-2-2 0-4',
+  picker: 'M14 4l6 6M17 7l-9 9-3 1-1 3 1-4 9-9M15 3l6 6',
+  line: 'M5 19L19 5',
+  rect: 'M4 6h16v12H4z',
+  rectFill: 'M4 6h16v12H4zM7 9h10v6H7zM8 11h8M8 13h8',
+  select: 'M4 8V4h4M11 4h2M16 4h4v4M20 11v2M20 16v4h-4M13 20h-2M8 20H4v-4M4 13v-2',
+  move: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
+  pan: 'M8 12V6a1.5 1.5 0 013 0v5V4a1.5 1.5 0 013 0v7V6a1.5 1.5 0 013 0v8c0 4-2 7-6 7-3 0-4-2-7-7a1.5 1.5 0 012-2l2 2',
+  undo: 'M9 7L4 12l5 5M4 12h10a6 6 0 016 6',
+  redo: 'M15 7l5 5-5 5M20 12H10a6 6 0 00-6 6',
+  clear: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+  new: 'M6 3h8l4 4v14H6zM12 10v7M8.5 13.5h7',
+  open: 'M3 6h6l2 2h10v11H3z',
+  save: 'M5 4h12l2 2v14H5zM8 4v5h7V4M8 20v-6h8v6',
+  file: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  zoomIn: 'M12 5v14M5 12h14',
+  zoomOut: 'M5 12h14',
+  grid: 'M4 4h16v16H4zM4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16',
+  fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z',
+  eyeOff: 'M4 4l16 16M2 12s4-7 10-7c2 0 3 .5 5 1.5M22 12s-4 7-10 7c-2 0-3-.5-5-1.5',
+  lock: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3',
+  unlock: 'M6 11h12v9H6zM8 11V8a4 4 0 018-1',
+  up: 'M12 19V5M6 11l6-6 6 6',
+  down: 'M12 5v14M6 13l6 6 6-6',
+  left: 'M19 12H5M11 6l-6 6 6 6',
+  right: 'M5 12h14M13 6l6 6-6 6',
+  copy: 'M8 8h12v12H8zM16 8V4H4v12h4',
+  plus: 'M12 5v14M5 12h14',
+  more: 'M12 5h.01M12 12h.01M12 19h.01',
+  play: 'M7 4l13 8-13 8z',
+  pause: 'M8 5v14M16 5v14',
+  loop: 'M4 12V9a3 3 0 013-3h11M15 3l3 3-3 3M20 12v3a3 3 0 01-3 3H6M9 21l-3-3 3-3',
+  onion: 'M9 6a6 6 0 100 12 6 6 0 000-12zM15 6a6 6 0 110 12',
+  moveBack: 'M5 5v14M20 12H9M13 8l-4 4 4 4',
+  moveForward: 'M19 5v14M4 12h11M11 8l4 4-4 4',
+  close: 'M6 6l12 12M18 6L6 18',
+};
+
+export const Icon = ({ name }: { name: string }) => (
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={PATHS[name]} />
+  </svg>
+);
